@@ -115,3 +115,5 @@ STATUS: ALL_RESOLVED (2026-12-24) — M6은 임시 결정(사용자 재검토 �
 - 도전 모드 3분 경쟁: 한 잔 한 번 제출, 힌트 없음, 끝난 뒤 잔별 비교·점수·항목 개수 → 순위표(상위 5+내 순위, 주간 최고, 선생님이 끄고 켬) → AI 피드백 1회 (M4·M7~M9·M11·3장·5장)
 - 레어 음료 5개(주마다 1개, 약 5잔에 1잔, ×2, 금테 카드, 레벨 제외) (M10·8장·9장)
 - Firestore 구조와 접근 규칙(firestore.rules), 연결 방법(FIREBASE_SETUP.md) → 2026-12-28 Supabase로 교체: supabase/schema.sql, SUPABASE_SETUP.md
+
+- 2026-12-28 사용자 지시: 선생님 대시보드를 게임과 별도 사이트로 분리(dashboard/, Vercel 프로젝트 따로). 대시보드는 단정·고가독성 업무 화면. 게임에서 관리자 입구 제거. applied: CLAUDE.md(판정과 결과, 이름과 비주얼), dashboard/, js/app.js

@@ -111,7 +111,7 @@ window.Store = (function () {
 
   async function playerFromSession(user) {
     const m = ok(await sb.from('members').select('group_key, nickname').eq('uid', user.id).maybeSingle());
-    if (!m) throw new Error('이 계정은 학생 계정이 아니에요. 선생님은 "관리자"로 들어가 주세요.');
+    if (!m) throw new Error('이 계정은 학생 계정이 아니에요. 선생님은 선생님 대시보드 사이트에서 로그인해 주세요.');
     return { groupKey: m.group_key, nickname: m.nickname, uid: user.id, userId: user.email.split('@')[0] };
   }
 
@@ -210,11 +210,22 @@ window.Store = (function () {
   }
 
   /* ---------- 관리자 ---------- */
+  const isStudentEmail = e => /@students\.hanjan\.app$/.test(e || '');
   async function adminLogin(email, password) {
     if (!live) return { uid: 'demo-admin', email: '시연용 관리자' };
+    if (isStudentEmail(String(email || '').trim().toLowerCase())) throw new Error('학생 계정으로는 대시보드에 들어올 수 없습니다.');
     await ready();
-    const { user } = ok(await sb.auth.signInWithPassword({ email, password }));
-    return { uid: user.id, email: user.email };
+    const { data, error } = await sb.auth.signInWithPassword({ email, password });
+    if (error) throw new Error('이메일이나 비밀번호가 맞지 않습니다.');
+    return { uid: data.user.id, email: data.user.email };
+  }
+  // 대시보드: 새로고침해도 선생님 로그인이 이어지게 (학생 계정 세션은 무시)
+  async function adminResume() {
+    if (!live) return null;
+    await ready();
+    const { data: { session } } = await sb.auth.getSession();
+    if (!session || isStudentEmail(session.user.email)) return null;
+    return { uid: session.user.id, email: session.user.email };
   }
   async function adminGroups(admin) {
     if (!live) return Object.entries(mem.groups).filter(([, g]) => g.ownerUid === admin.uid).map(([key, g]) => ({ key, name: g.name }));
@@ -248,5 +259,5 @@ window.Store = (function () {
     return ok(await sb.from('records').select('*').eq('group_key', key).order('created_at')).map(fromRow);
   }
 
-  return { live, activate, login, resume, logout, setNickname, getGroup, saveRecord, myRecords, saveBest, board, adminLogin, adminGroups, updateGroup, groupRecords, roster };
+  return { live, activate, login, resume, logout, setNickname, getGroup, saveRecord, myRecords, saveBest, board, adminLogin, adminResume, adminGroups, updateGroup, groupRecords, roster };
 })();

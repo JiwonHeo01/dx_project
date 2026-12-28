@@ -2,7 +2,7 @@
  * 같은 사이트의 파일만 저장한다. AI 피드백(/api)과 Supabase 요청은 저장하지 않고 늘 네트워크로 보낸다.
  * 파일은 "네트워크 먼저, 안 되면 저장본" 방식이라 새 버전을 올리면 바로 반영된다.
  */
-const CACHE = 'hanjan-v10';
+const CACHE = 'hanjan-v11';
 const SHELL = [
   './', 'index.html', 'manifest.webmanifest', 'css/style.css', 'images/cafe-bg.svg',
   'js/supabase-config.js', 'js/data.js', 'js/glass3d.js', 'js/drink-svg.js', 'js/mix-svg.js', 'js/icons.js',

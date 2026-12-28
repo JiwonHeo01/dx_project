@@ -42,7 +42,7 @@
     },
   };
 
-  const S = { player: null, group: null, mode: null, round: null, play: null, run: null, admin: null };
+  const S = { player: null, group: null, mode: null, round: null, play: null, run: null };
   const C = () => COPY[S.mode || 'learn'];
 
   /* ---------- 공통 도구 ---------- */
@@ -76,8 +76,7 @@
       ${S.player ? `<span class="who small">👤 ${esc(S.player.nickname)} · ${esc(S.player.groupKey)}</span>
         <button class="link" data-go="settings">⚙️ 개인 설정</button>
         <button class="link" data-go="home">🏠 모드 고르기</button>
-        <button class="link" data-go="library">📒 레시피 수첩</button>` : ''}
-      <button class="link" data-go="admin">관리자</button>`;
+        <button class="link" data-go="library">📒 레시피 수첩</button>` : ''}`;
   }
   navEl.addEventListener('click', e => {
     const b = e.target.closest('[data-go]');
@@ -86,7 +85,6 @@
     stopTimer(); S.play = null; S.run = null; S.round = null;
     if (b.dataset.go === 'library') showLibrary();
     if (b.dataset.go === 'home') showHome();
-    if (b.dataset.go === 'admin') showAdmin();
     if (b.dataset.go === 'settings') { showHome(); showSettings(); }
   });
   document.getElementById('brand').addEventListener('click', () => {
@@ -804,188 +802,7 @@
     app.querySelector('#home').onclick = showHome;
   }
 
-  /* ---------- 관리자 (T14·M3·M9) ---------- */
-  function showAdmin() {
-    renderNav();
-    if (S.admin) return showAdminHome();
-    app.innerHTML = `
-      <section class="enter paper">
-        <h2>🗝 관리자 로그인</h2>
-        <p>선생님·강사 등 관리자는 이메일로 로그인해 자기 그룹 학생들의 기록을 보고, 주차표와 순위표를 설정합니다.</p>
-        ${window.Store.live ? `
-        <form id="f">
-          <label>이메일 <input name="email" type="email" required autocomplete="username"></label>
-          <label>비밀번호 <input name="pw" type="password" required autocomplete="current-password"></label>
-          <p class="err" id="err"></p>
-          <div class="row"><button type="button" class="btn ghost" id="back">뒤로</button><button class="btn primary">로그인</button></div>
-        </form>
-        <p class="small muted">선생님 계정은 게임 운영자가 만들어 드립니다. (이 화면에는 가입 양식이 없습니다)</p>` : `
-          <p class="note">지금은 시연 모드라 로그인 없이 시연용 관리자로 들어갑니다. 예시 학생 기록이 들어 있는 그룹(DEMO24)을 볼 수 있습니다.</p>
-          <div class="row"><button class="btn ghost" id="back">뒤로</button><button class="btn primary" id="demo">시연용 관리자로 보기</button></div>`}
-      </section>`;
-    app.querySelector('#back').onclick = () => (S.player ? showHome() : showStart());
-    const f = app.querySelector('#f');
-    if (f) f.onsubmit = async e => {
-      e.preventDefault();
-      const fd = new FormData(f);
-      try { S.admin = await window.Store.adminLogin(fd.get('email'), fd.get('pw')); showAdminHome(); }
-      catch (err) { app.querySelector('#err').textContent = '로그인하지 못했습니다: ' + err.message; }
-    };
-    const d = app.querySelector('#demo');
-    if (d) d.onclick = async () => { S.admin = await window.Store.adminLogin(); showAdminHome(); };
-  }
-
-  async function showAdminHome(selectedKey, tab) {
-    renderNav();
-    const groups = await window.Store.adminGroups(S.admin);
-    const key = selectedKey || (groups[0] && groups[0].key);
-    tab = tab || 'records';
-    app.innerHTML = `
-      <section class="admin">
-        <div class="shelf-head wood"><h2>🗝 관리자 대시보드</h2><span>${esc(S.admin.email)}</span></div>
-        <div class="admin-grid">
-          <aside class="paper">
-            <h3>내 그룹</h3>
-            <ul class="group-list">${groups.map(g => `<li><button class="${g.key === key ? 'on' : ''}" data-g="${g.key}"><b>${g.key}</b><span>${esc(g.name)}</span></button></li>`).join('') || '<li class="muted small">아직 그룹이 없어요</li>'}</ul>
-            <p class="small muted">그룹과 학생 아이디는 게임 운영자가 만들어 드려요. 더 필요하면 운영자에게 요청해 주세요.</p>
-          </aside>
-          <div>
-            ${key ? `<div class="tabs admin-tabs"><button class="tab ${tab === 'records' ? 'on' : ''}" data-tab="records">📊 학생 기록</button><button class="tab ${tab === 'settings' ? 'on' : ''}" data-tab="settings">🗓 주차표·설정</button></div>` : ''}
-            <div id="dash">${key ? '<p class="muted">불러오는 중…</p>' : '<p class="muted">아직 맡은 그룹이 없습니다. 게임 운영자에게 그룹 발급을 요청해 주세요.</p>'}</div>
-          </div>
-        </div>
-      </section>`;
-    app.querySelectorAll('[data-g]').forEach(b => b.onclick = () => showAdminHome(b.dataset.g, tab));
-    app.querySelectorAll('.admin-tabs [data-tab]').forEach(b => b.onclick = () => showAdminHome(key, b.dataset.tab));
-    if (!key) return;
-    const group = await window.Store.getGroup(key);
-    if (tab === 'settings') renderSettings(key, group);
-    else renderDashboard(key, group, await window.Store.groupRecords(key));
-  }
-
-  // 대시보드: 학생별·문제별 틀린 항목, 학생별 추론 기록, 그룹 전체에서 많이 틀린 항목, 주차 완료 (T14·M3). 학생 화면에는 보이지 않는다.
-  async function renderDashboard(key, group, recs) {
-    const dash = document.getElementById('dash');
-    const cur = currentWeek(group);
-    const students = {};
-    recs.forEach(r => { (students[r.nickname] = students[r.nickname] || []).push(r); });
-    const counts = {};
-    recs.forEach(r => (r.attemptsDetail || []).forEach(a => (a.wrongItems || []).forEach(w => { counts[w] = (counts[w] || 0) + 1; })));
-    const top = Object.entries(counts).sort((a, b) => b[1] - a[1]).slice(0, 8);
-    const byDrink = {};
-    recs.forEach(r => {
-      const d = (byDrink[r.drinkName] = byDrink[r.drinkName] || { tries: 0, wrong: {} });
-      (r.attemptsDetail || []).forEach(a => { d.tries += 1; (a.wrongItems || []).forEach(w => { d.wrong[w] = (d.wrong[w] || 0) + 1; }); });
-    });
-    const sample = recs.some(r => r.sample);
-    const learnRecs = recs.filter(r => r.mode !== 'challenge');
-    let rows = [];
-    try { rows = await window.Store.board(key, cur); } catch (e) { /* 순위표 없음 */ }
-    const weekDone = rs => {
-      const got = new Set(rs.filter(r => !r.rare && isCollected(r)).map(r => r.problemId));
-      return group.weeks.map(ids => ids.every(id => got.has(id)));
-    };
-
-    dash.innerHTML = `
-      <div class="paper">
-        <h3>그룹 ${esc(key)} · 지금 ${cur}주 차 ${sample ? '<span class="badge demo">예시 데이터 포함</span>' : ''}</h3>
-        <div class="stats">
-          <div><b>${Object.keys(students).length}</b><span>학생</span></div>
-          <div><b>${learnRecs.length}</b><span>배움 모드로 완성한 음료</span></div>
-          <div><b>${learnRecs.length ? (learnRecs.reduce((a, r) => a + (r.wrongAttempts || 0), 0) / learnRecs.length).toFixed(1) : 0}</b><span>음료당 다시 도전</span></div>
-          <div><b>${learnRecs.length ? (learnRecs.reduce((a, r) => a + (r.hintsUsed || 0), 0) / learnRecs.length).toFixed(1) : 0}</b><span>음료당 힌트</span></div>
-        </div>
-        <h4>그룹 전체에서 많이 틀린 항목</h4>
-        ${top.length ? `<ul class="bars">${top.map(([w, n]) => `<li><span>${esc(w)}</span><i style="--w:${(n / top[0][1]) * 100}%"></i><b>${n}</b></li>`).join('')}</ul>` : '<p class="muted small">아직 기록이 없어요.</p>'}
-      </div>
-      <div class="paper">
-        <h3>학생별 기록</h3>
-        <table class="tbl">
-          <thead><tr><th>닉네임</th>${group.weeks.map((_, i) => `<th>${i + 1}주</th>`).join('')}<th>다시 도전</th><th>힌트</th><th>최근 틀린 항목</th></tr></thead>
-          <tbody>${Object.entries(students).map(([nick, rs]) => {
-            const wrong = rs.flatMap(r => (r.attemptsDetail || []).flatMap(a => a.wrongItems || []));
-            const wd = weekDone(rs);
-            return `<tr data-nick="${esc(nick)}"><td><b>${esc(nick)}</b></td>${wd.map((d, i) => `<td class="${d ? 'ok' : (i + 1 <= cur ? 'no' : '')}">${d ? '✔' : (i + 1 <= cur ? '…' : '')}</td>`).join('')}
-              <td>${rs.filter(r => r.mode !== 'challenge').reduce((a, r) => a + (r.wrongAttempts || 0), 0)}</td><td>${rs.reduce((a, r) => a + (r.hintsUsed || 0), 0)}</td>
-              <td class="small">${esc(wrong.slice(-2).join(', ') || '—')}</td></tr>`;
-          }).join('') || `<tr><td colspan="${group.weeks.length + 4}" class="muted">아직 기록이 없어요.</td></tr>`}</tbody>
-        </table>
-        <p class="small muted">✔ 그 주 과제 5잔 완료 · … 진행 중. 학생 이름을 누르면 문제별 추론 기록을 볼 수 있어요. 이 정보는 학생 화면에는 보이지 않아요.</p>
-      </div>
-      <div class="paper">
-        <h3>문제별 틀린 항목</h3>
-        <table class="tbl">
-          <thead><tr><th>음료</th><th>제출</th><th>자주 틀린 항목</th></tr></thead>
-          <tbody>${Object.entries(byDrink).sort((a, b) => b[1].tries - a[1].tries).map(([name, d]) => {
-            const w = Object.entries(d.wrong).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k, n]) => `${esc(k)} (${n})`).join(', ');
-            return `<tr><td><b>${esc(name)}</b></td><td>${d.tries}</td><td class="small">${w || '—'}</td></tr>`;
-          }).join('') || '<tr><td colspan="3" class="muted">아직 기록이 없어요.</td></tr>'}</tbody>
-        </table>
-      </div>
-      <div class="paper">
-        <h3>🏆 도전 모드 순위 (${cur}주 차) ${group.boardOn === false ? '<span class="badge">학생 화면에서 꺼짐</span>' : ''}</h3>
-        <ol class="board-list">${rows.map((r, i) => `<li><span>${i + 1}위</span><b>${esc(r.nickname)}</b><span>${r.best}점</span></li>`).join('') || '<li class="muted small">아직 기록이 없어요.</li>'}</ol>
-      </div>`;
-    // 발급 명단과 가입 여부 (운영자가 만든 학생 아이디)
-    try {
-      const ros = await window.Store.roster(key);
-      dash.insertAdjacentHTML('afterbegin', `<div class="paper"><h3>🪪 학생 아이디 명단 <span class="muted small">${ros.filter(r => r.activated).length} / ${ros.length}명 가입</span></h3>
-        <div class="roster">${ros.map(r => `<span class="ros ${r.activated ? 'on' : ''}"><b>${esc(r.userId)}</b>${r.activated ? ` · ${esc(r.nickname)}` : ' · 아직 가입 전'}</span>`).join('') || '<span class="muted small">발급된 아이디가 없어요.</span>'}</div></div>`);
-    } catch (e) { /* 명단을 못 읽어도 나머지는 보여 준다 */ }
-    dash.querySelectorAll('[data-nick]').forEach(tr => tr.onclick = () => {
-      const rs = students[tr.dataset.nick];
-      modal(`<h3>${esc(tr.dataset.nick)} 학생의 기록</h3>
-        ${rs.map(r => `<details class="stu-rec"><summary><b>${esc(r.drinkName)}</b> · ${r.mode === 'challenge' ? `도전 ${r.cupScore}점` : `배움 · 제출 ${(r.wrongAttempts || 0) + 1}회 · 힌트 ${r.hintsUsed || 0}회`}</summary>
-          <h4>제출마다 틀린 항목</h4>
-          <ol>${(r.attemptsDetail || []).map(a => `<li>${a.wrongItems && a.wrongItems.length ? esc(a.wrongItems.join(', ')) : '완성'}</li>`).join('')}</ol>
-          ${r.finalSteps && r.finalSteps.length ? recordHTML(r) : '<p class="muted small">(예시 데이터라 상세 추론 기록이 없습니다)</p>'}
-          ${r.aiFeedback ? `<p class="small"><b>AI 피드백:</b> ${esc(r.aiFeedback)}</p>` : ''}
-          ${r.reflection ? `<p class="small"><b>되돌아보기:</b> ${esc(r.reflection)}</p>` : ''}
-        </details>`).join('')}
-        <div class="row"><button class="btn primary" data-close>닫기</button></div>`);
-    });
-  }
-
-  // 주차표·설정: 시작일, 한 주 길이, 주별 음료(그 주 단계까지의 음료만), 순위표 켜기/끄기 (M3·M9·6장)
-  function renderSettings(key, group) {
-    const dash = document.getElementById('dash');
-    const weeks = group.weeks.map(w => w.slice());
-    const opt = (w, sel) => PROBLEMS.filter(p => p.stage <= WEEK_STAGE[w]).sort((a, b) => a.stage - b.stage || a.rating - b.rating)
-      .map(p => `<option value="${p.id}" ${p.id === sel ? 'selected' : ''}>${esc(p.name)} · ${ratingLabel(p.rating)} · ${p.stage}단계</option>`).join('');
-    dash.innerHTML = `
-      <div class="paper settings">
-        <h3>그룹 ${esc(key)} 설정 <span class="muted small">· 지금 ${currentWeek(group)}주 차</span></h3>
-        <div class="set-row">
-          <label>시작일 <input type="date" id="start" value="${esc(group.startDate)}"></label>
-          <label>한 주 길이(일) <input type="number" id="days" min="1" max="30" value="${group.weekDays || 7}"></label>
-          <label class="chk"><input type="checkbox" id="board" ${group.boardOn !== false ? 'checked' : ''}> 학생에게 도전 모드 순위표 보여 주기</label>
-        </div>
-        <h4>주차표 (한 주 5잔)</h4>
-        <p class="small muted">주마다 그 주 단계까지의 음료만 고를 수 있어요. 같은 그룹 학생은 모두 같은 과제를 받아요.</p>
-        <div class="weeks-edit">${weeks.map((ids, w) => `
-          <div class="week-edit"><b>${w + 1}주 · ${esc(WEEK_TITLE[w])}</b> <span class="small muted">(${WEEK_STAGE[w]}단계까지 · 이번 주 레어: ${esc((RARES.find(r => r.id === group.rares[w]) || {}).name || '-')})</span>
-            ${ids.map((id, i) => `<select data-w="${w}" data-i="${i}">${opt(w, id)}</select>`).join('')}
-          </div>`).join('')}</div>
-        <p class="err" id="err"></p>
-        <div class="row"><button class="btn ghost" id="reset">기본 주차표로 되돌리기</button><button class="btn primary" id="save">저장하기</button></div>
-      </div>`;
-    dash.querySelectorAll('select[data-w]').forEach(s => s.onchange = () => { weeks[+s.dataset.w][+s.dataset.i] = s.value; });
-    dash.querySelector('#reset').onclick = () => { renderSettings(key, Object.assign({}, group, { weeks: G.defaultWeeks(key) })); toast('기본 주차표를 불러왔어요. 저장해야 반영돼요.'); };
-    dash.querySelector('#save').onclick = async () => {
-      const dup = weeks.find(ids => new Set(ids).size !== ids.length);
-      if (dup) { dash.querySelector('#err').textContent = '한 주 안에 같은 음료가 두 번 들어 있어요.'; return; }
-      try {
-        await window.Store.updateGroup(key, {
-          startDate: dash.querySelector('#start').value || group.startDate,
-          weekDays: Math.max(1, Math.min(30, +dash.querySelector('#days').value || 7)),
-          boardOn: dash.querySelector('#board').checked,
-          weeks,
-        });
-        toast('저장했어요.');
-        showAdminHome(key, 'settings');
-      } catch (err) { dash.querySelector('#err').textContent = '저장하지 못했어요: ' + err.message; }
-    };
-  }
+  /* 관리자(선생님) 화면은 별도 사이트 dashboard/ 로 옮겼다 (2026-12-28). 게임에는 학생 화면만 둔다. */
 
   // 새로고침해도 학생 로그인이 이어지게
   window.Store.resume().then(p => { if (p) { S.player = p; showHome(); } else showStart(); }).catch(() => showStart());
