@@ -9,10 +9,9 @@
   const { PROBLEMS, RARES, WEEK_COUNT, WEEK_STAGE, WEEK_TITLE, ratingLabel } = G;
   const Store = window.Store;
   const root = document.getElementById('root');
-  const S = { admin: null, groups: [], key: null, tab: 'overview', boardWeek: null, cache: {} };
+  const S = { admin: null, groups: [], key: null, tab: 'students', boardWeek: null, filter: 'all', cache: {} };
 
   const TABS = [
-    ['overview', '개요'],
     ['students', '학생'],
     ['problems', '문제'],
     ['board', '도전 순위'],
@@ -37,6 +36,11 @@
     if (!(days >= 0)) return 1;
     return Math.min(WEEK_COUNT, Math.floor(days / Math.max(1, group.weekDays || 7)) + 1);
   }
+  // 이번 주가 시작된 날 0시 (시작일 + (주차-1) × 한 주 길이)
+  function weekStartTime(group, week) {
+    const [y, m, d] = String(group.startDate).split('-').map(Number);
+    return new Date(y, (m || 1) - 1, (d || 1) + (week - 1) * Math.max(1, group.weekDays || 7)).getTime();
+  }
   function toast(msg) {
     const t = document.createElement('div');
     t.className = 'toast'; t.textContent = msg;
@@ -54,6 +58,7 @@
     let roster = [];
     try { roster = await Store.roster(key); } catch (e) { /* 명단을 못 읽어도 나머지는 보여 준다 */ }
     const cur = currentWeek(group);
+    const weekStart = weekStartTime(group, cur);
 
     // 학생: 기록의 학생 고유값 기준 (닉네임은 바뀔 수 있어 가장 최근 것을 쓴다)
     const students = {};
@@ -74,14 +79,15 @@
       s.challengeCount = s.recs.length - learn.length;
       s.wrong = s.recs.flatMap(wrongOf);
       s.last = s.recs.length ? s.recs[s.recs.length - 1].createdAt : 0;
+      s.weekActivity = s.recs.filter(r => r.createdAt >= weekStart).length;
     });
     // 기록이 아직 없는 가입 학생도 명단에서 보이게
     roster.filter(r => r.activated && !Object.values(students).some(s => s.nickname === r.nickname)).forEach(r => {
-      students['roster:' + r.userId] = { id: 'roster:' + r.userId, nickname: r.nickname, recs: [], weekDone: group.weeks.map(() => 0), collected: 0, retries: 0, hints: 0, learnCount: 0, challengeCount: 0, wrong: [], last: 0 };
+      students['roster:' + r.userId] = { id: 'roster:' + r.userId, nickname: r.nickname, recs: [], weekDone: group.weeks.map(() => 0), collected: 0, retries: 0, hints: 0, learnCount: 0, challengeCount: 0, wrong: [], last: 0, weekActivity: 0 };
     });
 
     const learnRecs = recs.filter(r => r.mode !== 'challenge');
-    const data = { key, group, recs, learnRecs, roster, cur, students: Object.values(students).sort((a, b) => a.nickname.localeCompare(b.nickname, 'ko')) };
+    const data = { key, group, recs, learnRecs, roster, cur, weekStart, students: Object.values(students).sort((a, b) => a.nickname.localeCompare(b.nickname, 'ko')) };
     S.cache[key] = data;
     return data;
   }
@@ -128,7 +134,7 @@
 
   async function logout() {
     await Store.logout();
-    Object.assign(S, { admin: null, groups: [], key: null, tab: 'overview', boardWeek: null, cache: {} });
+    Object.assign(S, { admin: null, groups: [], key: null, tab: 'students', boardWeek: null, filter: 'all', cache: {} });
     showLogin();
   }
 
@@ -154,6 +160,7 @@
               <div><h1>${esc(g.name || g.key)}</h1><div class="sub" id="sub">그룹 키 ${esc(g.key)}</div></div>
               <button class="btn" id="reload">새로고침</button>
             </div>
+            <section class="summary" id="summary" aria-label="이번 주 요약"></section>
             <div class="tabs" role="tablist">${TABS.map(([id, label]) => `<button class="tab ${id === S.tab ? 'on' : ''}" role="tab" aria-selected="${id === S.tab}" data-tab="${id}">${label}</button>`).join('')}</div>
             <div id="view"><p class="muted">불러오는 중입니다…</p></div>` : `
             <div class="panel"><div class="empty">아직 맡은 그룹이 없습니다. 게임 운영자에게 그룹 발급을 요청해 주세요.</div></div>`}
@@ -168,60 +175,101 @@
     try {
       const d = await load(S.key);
       document.getElementById('sub').innerHTML = `그룹 키 ${esc(d.key)} · 지금 <b>${d.cur}주 차</b> (${esc(WEEK_TITLE[d.cur - 1])}) · 시작일 ${esc(d.group.startDate)}${d.recs.some(r => r.sample) ? ' <span class="chip warn">예시 데이터 포함</span>' : ''}`;
-      ({ overview, students, problems, board, roster, settings })[S.tab](view, d);
+      summary(document.getElementById('summary'), d);
+      ({ students, problems, board, roster, settings })[S.tab](view, d);
     } catch (err) {
       view.innerHTML = `<div class="panel"><div class="empty">기록을 불러오지 못했습니다: ${esc(err.message)}</div></div>`;
     }
   }
 
-  /* ---------- 개요 ---------- */
-  function overview(view, d) {
-    const joined = d.roster.filter(r => r.activated).length;
+  /* ---------- 상단 요약: 이번 주 진도율, 주차별 완료, 도전 상위 3명, 핵심 수치 (늘 보인다) ---------- */
+  function ring(pct) {
+    const r = 46, c = 2 * Math.PI * r, v = Math.max(0, Math.min(100, pct));
+    return `<svg class="ring" viewBox="0 0 120 120" role="img" aria-label="이번 주 진도율 ${Math.round(v)}%">
+      <circle cx="60" cy="60" r="${r}" fill="none" stroke="#eef0f3" stroke-width="12"/>
+      <circle cx="60" cy="60" r="${r}" fill="none" stroke="var(--accent)" stroke-width="12" stroke-linecap="round"
+        stroke-dasharray="${(c * v / 100).toFixed(1)} ${c.toFixed(1)}" transform="rotate(-90 60 60)"/>
+      <text x="60" y="58" text-anchor="middle" class="ring-num">${Math.round(v)}%</text>
+      <text x="60" y="78" text-anchor="middle" class="ring-sub">진도율</text>
+    </svg>`;
+  }
+  async function summary(el, d) {
     const curIds = d.group.weeks[d.cur - 1] || [];
+    const n = d.students.length;
+    const doneCups = d.students.reduce((a, s) => a + Math.min(curIds.length, s.weekDone[d.cur - 1] || 0), 0);
+    const pct = n && curIds.length ? (doneCups / (n * curIds.length)) * 100 : 0;
     const doneNow = d.students.filter(s => s.weekDone[d.cur - 1] >= curIds.length).length;
-    const n = d.learnRecs.length;
-    const avgRetry = n ? d.learnRecs.reduce((a, r) => a + (r.wrongAttempts || 0), 0) / n : 0;
-    const avgHint = n ? d.learnRecs.reduce((a, r) => a + (r.hintsUsed || 0), 0) / n : 0;
-    const top = topN(countMap(d.recs.flatMap(wrongOf)), 8);
-    const base = Math.max(1, d.students.length);
-    view.innerHTML = `
-      <div class="kpis">
-        <div class="kpi"><div class="label">가입한 학생</div><div class="value">${joined}<small>/ ${d.roster.length}명</small></div><div class="foot">발급한 아이디 기준</div></div>
-        <div class="kpi"><div class="label">${d.cur}주 차 과제 완료</div><div class="value">${doneNow}<small>/ ${d.students.length}명</small></div><div class="foot">그 주 5잔을 모두 완성</div></div>
-        <div class="kpi"><div class="label">배움 모드 완성</div><div class="value">${n}<small>잔</small></div><div class="foot">그룹 전체 누적</div></div>
-        <div class="kpi"><div class="label">음료당 다시 제출</div><div class="value">${fmt1(avgRetry)}<small>회</small></div><div class="foot">배움 모드 평균</div></div>
-        <div class="kpi"><div class="label">음료당 힌트</div><div class="value">${fmt1(avgHint)}<small>회</small></div><div class="foot">배움 모드 평균 (최대 2)</div></div>
+    const idle = d.students.filter(s => !s.weekActivity).length;
+    const joined = d.roster.filter(r => r.activated).length;
+    const ln = d.learnRecs.length;
+    const avgRetry = ln ? d.learnRecs.reduce((a, r) => a + (r.wrongAttempts || 0), 0) / ln : 0;
+    const avgHint = ln ? d.learnRecs.reduce((a, r) => a + (r.hintsUsed || 0), 0) / ln : 0;
+    const base = Math.max(1, n);
+    el.innerHTML = `
+      <div class="sum-card sum-progress">
+        <div class="sum-title">${d.cur}주 차 진도율 <span class="muted">· ${esc(WEEK_TITLE[d.cur - 1])}</span></div>
+        <div class="sum-ring">
+          ${ring(pct)}
+          <dl class="sum-facts">
+            <div><dt>완성한 과제</dt><dd class="num">${doneCups}<small> / ${n * curIds.length}잔</small></dd></div>
+            <div><dt>5잔 모두 완료</dt><dd class="num">${doneNow}<small> / ${n}명</small></dd></div>
+            <div><dt>이번 주 학습 안 함</dt><dd class="num ${idle ? 'warn-txt' : ''}">${idle}<small>명</small>${idle ? ' <button class="link small" id="go-idle">보기</button>' : ''}</dd></div>
+          </dl>
+        </div>
       </div>
-      <div class="grid-2">
-        <section class="panel">
-          <div class="panel-head"><h3>주차별 과제 완료</h3><span class="desc">5잔을 모두 완성한 학생 수</span></div>
-          <div class="panel-body">
-            <ul class="bars">${d.group.weeks.map((ids, w) => {
-              const c = d.students.filter(s => s.weekDone[w] >= ids.length).length;
-              const open = w + 1 <= d.cur;
-              return `<li><span>${w + 1}주 · ${esc(WEEK_TITLE[w])}${open ? '' : ' <span class="muted small">(예정)</span>'}</span><div class="track"><div class="fill" style="width:${(c / base) * 100}%"></div></div><b>${c}</b></li>`;
-            }).join('')}</ul>
-          </div>
-        </section>
-        <section class="panel">
-          <div class="panel-head"><h3>그룹 전체에서 많이 틀린 항목</h3><span class="desc">제출마다 틀린 항목 누적</span></div>
-          <div class="panel-body">
-            ${top.length ? `<ul class="bars">${top.map(([w, c]) => `<li><span>${esc(w)}</span><div class="track"><div class="fill warn" style="width:${(c / top[0][1]) * 100}%"></div></div><b>${c}</b></li>`).join('')}</ul>` : '<p class="empty">아직 기록이 없습니다.</p>'}
-          </div>
-        </section>
+      <div class="sum-card">
+        <div class="sum-title">주차별 과제 완료 <span class="muted">· 5잔을 모두 완성한 학생</span></div>
+        <div class="weekbars" role="img" aria-label="주차별 완료 학생 수">
+          ${d.group.weeks.map((ids, w) => {
+            const c = d.students.filter(s => s.weekDone[w] >= ids.length).length;
+            const h = (c / base) * 100;
+            return `<div class="wb ${w + 1 === d.cur ? 'cur' : ''} ${w + 1 > d.cur ? 'future' : ''}"><span class="wb-val num">${w + 1 > d.cur ? '' : c}</span><div class="wb-col"><div class="wb-fill" style="height:${h}%"></div></div><span class="wb-lab">${w + 1}주</span></div>`;
+          }).join('')}
+        </div>
+      </div>
+      <div class="sum-card">
+        <div class="sum-title">도전 모드 상위 3명 <span class="muted">· ${d.cur}주 차 최고 점수</span></div>
+        <ol class="podium" id="podium"><li class="muted small">불러오는 중입니다…</li></ol>
+      </div>
+      <div class="sum-card sum-kpis">
+        <div><span>가입한 학생</span><b class="num">${joined}<small> / ${d.roster.length}명</small></b></div>
+        <div><span>배움 모드 완성</span><b class="num">${ln}<small>잔</small></b></div>
+        <div><span>음료당 다시 제출</span><b class="num">${fmt1(avgRetry)}<small>회</small></b></div>
+        <div><span>음료당 힌트</span><b class="num">${fmt1(avgHint)}<small>회</small></b></div>
       </div>`;
+    const gi = el.querySelector('#go-idle');
+    if (gi) gi.onclick = () => { S.tab = 'students'; S.filter = 'idle'; render(); };
+    let rows = [];
+    try { rows = await Store.board(d.key, d.cur); } catch (e) { /* 순위 없음 */ }
+    const pod = el.querySelector('#podium');
+    if (pod) pod.innerHTML = rows.slice(0, 3).map((r, i) => `<li><span class="rank r${i + 1}">${i + 1}</span><b>${esc(r.nickname)}</b><span class="num">${r.best}점</span></li>`).join('')
+      || '<li class="muted small">이번 주 도전 기록이 아직 없습니다.</li>';
   }
 
   /* ---------- 학생 ---------- */
   function students(view, d) {
     const total = d.group.weeks.map(ids => ids.length);
+    const curTotal = total[d.cur - 1] || 0;
+    const FILTERS = [
+      ['all', '전체', () => true],
+      ['idle', '이번 주 학습 안 함', s => !s.weekActivity],
+      ['undone', `${d.cur}주 차 미완료`, s => (s.weekDone[d.cur - 1] || 0) < curTotal],
+    ];
+    const f = FILTERS.find(x => x[0] === S.filter) || FILTERS[0];
+    const list = d.students.map((s, idx) => ({ s, idx })).filter(({ s }) => f[2](s));
+    const since = new Date(d.weekStart);
     view.innerHTML = `
       <section class="panel">
-        <div class="panel-head"><h3>학생별 기록</h3><span class="desc">행을 누르면 문제별 추론 기록을 볼 수 있습니다. 이 정보는 학생 화면에는 보이지 않습니다.</span></div>
-        ${d.students.length ? `
+        <div class="panel-head">
+          <h3>학생별 기록</h3>
+          <div class="seg" role="group" aria-label="학생 거르기">${FILTERS.map(([id, label, fn]) => `<button class="seg-btn ${id === f[0] ? 'on' : ''}" data-f="${id}" aria-pressed="${id === f[0]}">${label} <span class="num">${d.students.filter(fn).length}</span></button>`).join('')}</div>
+        </div>
+        ${f[0] === 'idle' ? `<div class="filter-note">${since.getMonth() + 1}월 ${since.getDate()}일(${d.cur}주 차 시작) 이후 배움·도전 기록이 하나도 없는 학생입니다. 아직 가입하지 않은 아이디는 아이디 명단 탭에서 확인할 수 있습니다.</div>` : ''}
+        ${f[0] === 'undone' ? `<div class="filter-note">${d.cur}주 차 과제 ${curTotal}잔을 아직 다 끝내지 않은 학생입니다.</div>` : ''}
+        ${list.length ? `
         <div class="table-wrap"><table>
           <thead><tr><th>닉네임</th>${total.map((_, i) => `<th class="c">${i + 1}주</th>`).join('')}<th class="n">완성 잔</th><th class="n">다시 제출</th><th class="n">힌트</th><th class="n">도전</th><th>자주 틀린 항목</th><th>최근 활동</th></tr></thead>
-          <tbody>${d.students.map((s, idx) => `
+          <tbody>${list.map(({ s, idx }) => `
             <tr class="click" data-i="${idx}" tabindex="0">
               <td><b>${esc(s.nickname)}</b></td>
               ${s.weekDone.map((c, w) => {
@@ -233,11 +281,12 @@
               <td class="n">${s.hints}</td>
               <td class="n">${s.challengeCount}</td>
               <td><div class="tags">${topN(countMap(s.wrong), 2).map(([w, c]) => `<span class="tag">${esc(w)} ${c}</span>`).join('') || '<span class="muted">—</span>'}</div></td>
-              <td class="small muted">${s.last ? dateTxt(s.last) : '기록 없음'}</td>
+              <td class="small ${s.weekActivity ? 'muted' : 'warn-txt'}">${s.last ? dateTxt(s.last) : '기록 없음'}</td>
             </tr>`).join('')}</tbody>
         </table></div>
-        <div class="legend"><span><i class="wk done">5/5</i> 그 주 완료</span><span><i class="wk late">2/5</i> 지난 주인데 남음</span><span><i class="wk">1/5</i> 이번 주 진행 중</span><span>다시 제출·힌트는 배움 모드 합계</span></div>` : '<div class="empty">아직 기록이 없습니다.</div>'}
+        <div class="legend"><span><i class="wk done">5/5</i> 그 주 완료</span><span><i class="wk late">2/5</i> 지난 주인데 남음</span><span><i class="wk">1/5</i> 이번 주 진행 중</span><span>다시 제출·힌트는 배움 모드 합계</span><span class="warn-txt">최근 활동이 주황색이면 이번 주 기록 없음</span></div>` : `<div class="empty">${d.students.length ? '조건에 맞는 학생이 없습니다.' : '아직 기록이 없습니다.'}</div>`}
       </section>`;
+    view.querySelectorAll('[data-f]').forEach(b => b.onclick = () => { S.filter = b.dataset.f; students(view, d); });
     view.querySelectorAll('tr[data-i]').forEach(tr => {
       const open = () => studentDrawer(d.students[+tr.dataset.i], d);
       tr.onclick = open;
@@ -299,7 +348,14 @@
       else { e.learn += 1; e.retries += r.wrongAttempts || 0; }
     });
     const rows = Object.values(by).sort((a, b) => (b.wrong.length / b.subs) - (a.wrong.length / a.subs));
+    const top = topN(countMap(d.recs.flatMap(wrongOf)), 8);
     view.innerHTML = `
+      <section class="panel">
+        <div class="panel-head"><h3>그룹 전체에서 많이 틀린 항목</h3><span class="desc">제출마다 틀린 항목 누적</span></div>
+        <div class="panel-body">
+          ${top.length ? `<ul class="bars">${top.map(([w, c]) => `<li><span>${esc(w)}</span><div class="track"><div class="fill warn" style="width:${(c / top[0][1]) * 100}%"></div></div><b>${c}</b></li>`).join('')}</ul>` : '<p class="empty">아직 기록이 없습니다.</p>'}
+        </div>
+      </section>
       <section class="panel">
         <div class="panel-head"><h3>문제별 틀린 항목</h3><span class="desc">틀린 항목이 많은 음료부터</span></div>
         ${rows.length ? `<div class="table-wrap"><table>
