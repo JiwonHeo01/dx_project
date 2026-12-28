@@ -1,0 +1,8 @@
+# 배포에는 게임 실행 파일만 올린다 (기획 문서·수업 양식·DB 스크립트 제외)
+files/
+docs/
+supabase/
+*.md
+*.gs
+.claude/
+images/game-example.png
