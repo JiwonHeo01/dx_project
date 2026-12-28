@@ -268,13 +268,13 @@
         ${f[0] === 'undone' ? `<div class="filter-note">${d.cur}주 차 과제 ${curTotal}잔을 아직 다 끝내지 않은 학생입니다.</div>` : ''}
         ${list.length ? `
         <div class="table-wrap"><table>
-          <thead><tr><th>닉네임</th>${total.map((_, i) => `<th class="c">${i + 1}주</th>`).join('')}<th class="n">완성 잔</th><th class="n">다시 제출</th><th class="n">힌트</th><th class="n">도전</th><th>자주 틀린 항목</th><th>최근 활동</th></tr></thead>
+          <thead><tr><th>닉네임</th>${total.map((_, i) => i + 1 === d.cur ? `<th class="c curcol" aria-current="true">${i + 1}주<span class="cur-tag">이번 주</span></th>` : `<th class="c">${i + 1}주</th>`).join('')}<th class="n">완성 잔</th><th class="n">다시 제출</th><th class="n">힌트</th><th class="n">도전</th><th>자주 틀린 항목</th><th>최근 활동</th></tr></thead>
           <tbody>${list.map(({ s, idx }) => `
             <tr class="click" data-i="${idx}" tabindex="0">
               <td><b>${esc(s.nickname)}</b></td>
               ${s.weekDone.map((c, w) => {
                 const cls = c >= total[w] ? 'done' : (w + 1 < d.cur ? 'late' : '');
-                return `<td class="c"><span class="wk ${cls}">${w + 1 <= d.cur || c ? `${c}/${total[w]}` : '–'}</span></td>`;
+                return `<td class="c${w + 1 === d.cur ? ' curcol' : ''}"><span class="wk ${cls}">${w + 1 <= d.cur || c ? `${c}/${total[w]}` : '–'}</span></td>`;
               }).join('')}
               <td class="n">${s.collected}</td>
               <td class="n">${s.retries}</td>
@@ -284,7 +284,7 @@
               <td class="small ${s.weekActivity ? 'muted' : 'warn-txt'}">${s.last ? dateTxt(s.last) : '기록 없음'}</td>
             </tr>`).join('')}</tbody>
         </table></div>
-        <div class="legend"><span><i class="wk done">5/5</i> 그 주 완료</span><span><i class="wk late">2/5</i> 지난 주인데 남음</span><span><i class="wk">1/5</i> 이번 주 진행 중</span><span>다시 제출·힌트는 배움 모드 합계</span><span class="warn-txt">최근 활동이 주황색이면 이번 주 기록 없음</span></div>` : `<div class="empty">${d.students.length ? '조건에 맞는 학생이 없습니다.' : '아직 기록이 없습니다.'}</div>`}
+        <div class="legend"><span><i class="legend-cur"></i> ${d.cur}주 차 (이번 주)</span><span><i class="wk done">5/5</i> 그 주 완료</span><span><i class="wk late">2/5</i> 지난 주인데 남음</span><span><i class="wk">1/5</i> 이번 주 진행 중</span><span>다시 제출·힌트는 배움 모드 합계</span><span class="warn-txt">최근 활동이 주황색이면 이번 주 기록 없음</span></div>` : `<div class="empty">${d.students.length ? '조건에 맞는 학생이 없습니다.' : '아직 기록이 없습니다.'}</div>`}
       </section>`;
     view.querySelectorAll('[data-f]').forEach(b => b.onclick = () => { S.filter = b.dataset.f; students(view, d); });
     view.querySelectorAll('tr[data-i]').forEach(tr => {
