@@ -4,15 +4,15 @@
  * 닉네임·그룹 키 등 사람을 알아볼 수 있는 정보는 보내지 않는다.
  */
 window.AIFeedback = (function () {
-  const { ITEMS } = window.GAME_DATA;
+  const { stepKey, stepName } = window.GAME_DATA;
 
   function payload(mode, problem, steps, foundClues, solved, wrongAttempts) {
     return {
       mode, solved, wrongAttempts,
       drink: problem.name,
       clues: Object.entries(problem.clues).map(([id, text]) => ({ id, text })),
-      answer: problem.answer.map(a => ({ item: ITEMS[a.k].name, clues: a.clues })),
-      player: steps.map(s => ({ item: ITEMS[s.k].name })),
+      answer: problem.answer.map(a => ({ item: stepName(a), clues: a.clues })),
+      player: steps.map(s => ({ item: stepName(s) })),
       foundOrder: foundClues.map(f => f.id),
     };
   }
@@ -20,16 +20,16 @@ window.AIFeedback = (function () {
   function fallback(mode, problem, steps, foundClues, solved) {
     const learn = mode === 'learn';
     const ansMap = {};
-    problem.answer.forEach(a => { ansMap[a.k] = a; });
+    problem.answer.forEach(a => { ansMap[stepKey(a)] = a; });
     // 정답 재료 중 플레이어가 고른 것과, 그 재료와 관련된 단서 가운데 플레이어가 찾은 것
-    const goodStep = steps.find(s => ansMap[s.k] && ansMap[s.k].clues.some(c => foundClues.some(f => f.id === c)));
+    const goodStep = steps.find(s => ansMap[stepKey(s)] && ansMap[stepKey(s)].clues.some(c => foundClues.some(f => f.id === c)));
     const unfound = Object.keys(problem.clues).find(id => !foundClues.some(f => f.id === id));
     const lines = [];
     if (goodStep && solved) {
-      const c = ansMap[goodStep.k].clues.find(x => foundClues.some(f => f.id === x));
+      const c = ansMap[stepKey(goodStep)].clues.find(x => foundClues.some(f => f.id === x));
       lines.push(learn
-        ? `"${problem.clues[c]}" 단서를 보고 ${ITEMS[goodStep.k].name}을(를) 떠올린 점이 좋았어요.`
-        : `"${problem.clues[c]}"에서 ${ITEMS[goodStep.k].name}을(를) 짚어 낸 추리가 정확했습니다.`);
+        ? `"${problem.clues[c]}" 단서를 보고 ${stepName(goodStep)}을(를) 떠올린 점이 좋았어요.`
+        : `"${problem.clues[c]}"에서 ${stepName(goodStep)}을(를) 짚어 낸 추리가 정확했습니다.`);
     } else {
       lines.push(learn ? '단서를 하나하나 찾아서 재료를 골라 본 과정이 멋졌어요.' : '단서를 모아 레시피를 세운 과정이 기록에 남았습니다.');
     }

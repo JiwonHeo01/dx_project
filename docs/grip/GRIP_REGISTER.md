@@ -117,3 +117,22 @@ STATUS: ALL_RESOLVED (2026-12-24) — M6은 임시 결정(사용자 재검토 �
 - Firestore 구조와 접근 규칙(firestore.rules), 연결 방법(FIREBASE_SETUP.md) → 2026-12-28 Supabase로 교체: supabase/schema.sql, SUPABASE_SETUP.md
 
 - 2026-12-28 사용자 지시: 선생님 대시보드를 게임과 별도 사이트로 분리(dashboard/, Vercel 프로젝트 따로). 대시보드는 단정·고가독성 업무 화면. 게임에서 관리자 입구 제거. applied: CLAUDE.md(판정과 결과, 이름과 비주얼), dashboard/, js/app.js
+- 2026-12-28 사용자 지시: 대상에 프랜차이즈 알바생 사전 학습(온보딩)을 더함(학생 대상과 함께). 이에 맞춰 게임 화면을 따뜻하지만 어른스럽고 트렌디한 모던 카페 무드로 변경(전체 기조 유지). 레시피는 브랜드 없는 표준 레시피로 정리 중(standard-recipes.md). applied: CLAUDE.md(이름과 비주얼), css/style.css, index.html. 대상·레시피 결정의 문서 반영은 레시피 확인 뒤 진행
+- 2026-12-28 사용자 지시: 모던 카페 화면이 "별로" → 더 따뜻하고 우디한 분위기로 조정(오크·월넛 결, 앰버 조명, 크림 카드). applied: CLAUDE.md(이름과 비주얼), css/style.css(우디 레이어)
+- 2026-12-28 | 사용자 레시피 검사 반영 | decision: 12개 메뉴 뺌(레몬 모히토·키위 에이드·고구마 라떼·쉐이큰 복숭아 아이스티(복숭아 아이스티로 합침)·바닐라 밀크티·수박 키위 주스·쉐이큰 민트 레몬에이드·고구마 크림 라떼·쿠키 버블 밀크티·레어 3개), 새 메뉴 8개(따뜻한 아메리카노·카페라떼·바닐라라떼·카페모카·밀크티, 비엔나 커피, 펄 밀크티, 레어 말차 아포가토), 위에 올리기·흔들기·거품 내기·으깨기·키위·찐 고구마 없앰, 요거트 → 요거트 가루, 샷잔 추가, 머그잔·에스프레소 잔·뿔 모양 스무디 | applied: js/data.js, js/judge.js, js/app.js, js/mix-svg.js, js/drink-svg.js, js/glass3d.js, CLAUDE.md | 남은 것: 일반 2개·레어 2개 빈자리, 한 곳에만 쓰이는 재료 5개
+- 2026-12-28 | 메뉴 빈자리 채우기·샷잔 밀도 | decision: 시럽·소스 섞은 샷은 우유 위에 부어도 섞임(아이스 바닐라라떼·카페모카 그림을 한 색으로). 비엔나 커피 뺌, 아이스 초코 우유 → 아이스 초코라떼, 초코라떼 → 따뜻한 초코라떼, 새 일반 6개(아이스·따뜻한 카라멜라떼, 따뜻한 말차라떼, 청포도 에이드, 초코 쉐이크, 말차 쉐이크), 새 레어 2개(메론 크림 소다 4주·초코 파르페 5주), 새 재료 카라멜 시럽·청포도청·메론 시럽 → 일반 38 / 레어 5 / 재료 29 | applied: js/data.js, js/mix-svg.js, js/icons.js, CLAUDE.md | 남은 것: 한 곳에만 쓰이는 재료 8개
+- 2026-12-28 | 새 음료 레시피 검사 | decision: 카라멜라떼 2종·따뜻한 말차라떼·청포도 에이드·초코/말차 쉐이크·메론 크림 소다·초코 파르페 확인. 복숭아 에이드·망고 요거트 스무디 추가. 민트초코 메뉴 모두 뺌(라떼·쉐이크·레어 쿠키 쉐이크) + 민트 시럽 뺌 → 일반 39 / 레어 4 / 재료 28, 3주 레어 빈자리 | applied: js/data.js, js/store.js, js/mix-svg.js, js/icons.js, CLAUDE.md | 남은 것: 3주 레어 대체, 한 곳에만 쓰이는 재료 5개
+- 2026-12-28 | 3주 레어 | decision: 말차 크림 라떼(얼음 → 우유 → 말차 → 생크림, ★3) | applied: js/data.js, CLAUDE.md
+
+## 크루 온보딩 개편 — 2026-12-28 (대상·진행 방식 다시 열기)
+- 다시 연 토픽: T2·M1(대상), M3·6장(주차표), L1~L5(레벨·재료 열림), L4(작업대 후보 수), M9(순위표 주기), M10(레어), P2(의뢰 말투), T14(호칭)
+- [x] O1 | CORE  | 대상 | status:RESOLVED | decision:"바뀐 타겟층은 프렌차이즈 알바생 온보딩이야" | applied:CLAUDE.md(핵심 재미·대상과 모드), api/feedback.js(AI 말투 대상)
+- [x] O2 | CORE  | 과정 구성 | status:RESOLVED | decision:"커피는 2번에 나눠서 가고 나머지 각각은 그대로 1번에 배우면 될것 같아. 그러면 총 6단계" — 기본 커피 → 시럽 커피 → 라떼 → 에이드 → 차·밀크티 → 스무디·쉐이크 | applied:js/data.js(COURSE), CLAUDE.md, game-design.md §16
+- [x] O3 | CORE  | 진행 방식 | status:RESOLVED | decision:앞 단계를 끝내면 다음 단계 열림(날짜·주차표 없음), 한 단계 = 그 분야 메뉴 전부(쉬운 것부터) | applied:js/app.js(courseInfo·startLearn·홈 단계 칩), dashboard(과정·설정 탭은 보기 전용)
+- [x] O4 | CORE  | 작업대·레벨 | status:RESOLVED | decision:"전체 메뉴가 한번에 열리고" — 늘 재료 28개 전부, 레벨·재료 열림 없앰 | applied:js/data.js(UNLOCK·LEVEL_* 삭제), js/app.js(buildShelf 삭제·레벨업 화면 삭제)
+- [x] O5 | CORE  | 도전 모드 | status:RESOLVED | decision:1단계를 끝내면 열림, 끝낸 단계 메뉴 전부에서 출제 | applied:js/app.js(startChallenge)
+- [x] O6 | CORE  | 레어 | status:RESOLVED | decision:"레어 레시피는 어차피 도전 모드에서만 나올 거니까" — 다섯 개 중 무작위(안 모은 것 먼저), 약 다섯 잔에 한 잔, ×2 유지 | applied:js/app.js, js/data.js(DEFAULT_RARES 삭제), js/store.js
+- [x] O7 | MINOR | 호칭 | status:RESOLVED | decision:선생님 → 매니저, 학생 → 크루, 그룹 키 → 매장 코드 | applied:js/app.js, js/store.js, dashboard/*, CLAUDE.md
+- [x] O8 | MINOR | 주문 문구 | status:RESOLVED | decision:44개 모두 실제 매장 주문 말투로(배움), 도전은 어른스러운 사건 의뢰 | applied:js/data.js(REQUESTS·RARE_REQUESTS)
+- [x] O9 | MINOR | 순위표 주기 | status:RESOLVED | decision:(기본값) 매장 시작일부터 7일 단위로 매주 초기화 — 따로 묻지 않고 정함, 바꾸려면 다시 연다 | applied:js/app.js(boardWeek), dashboard.js
+STATUS: ALL_RESOLVED (O1~O9). DB 열 이름(group_key, week 등)은 바꾸지 않았다. supabase/dummy-teacher1.sql은 옛 음료 이름이 남아 있다.

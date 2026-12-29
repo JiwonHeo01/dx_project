@@ -6,9 +6,6 @@
  *  - 무겁거나 같은 무게의 것을 부으면 아래로 파고들어 섞인다.        예) 샷 위에 우유 → 섞임
  */
 window.MixSVG = (function () {
-  const G = window.Glass3D;
-  const { BOTTOM, xl, xr } = G;
-  const UNIT = 190;
 
   // 재료가 잔에서 어떻게 보이는지 (d: 무게 = 밀도. 시럽·청 > 우유 > 샷·물·차 > 크림)
   const LOOK = {
@@ -24,17 +21,17 @@ window.MixSVG = (function () {
     vanilla_syrup: { color: '#f2dfae', amt: 0.06, d: 1.3, tint: 5 },
     choco: { color: '#5b321c', amt: 0.1, d: 1.3, tint: 14 },
     honey: { color: '#e0a22c', amt: 0.06, d: 1.4, tint: 5 },
-    yogurt: { color: '#fbf8ef', amt: 0.4, d: 1.06, thick: true },
+    yogurt: { color: '#f7f3ea', amt: 0.06, d: 1.0, tint: 3 },  // 2026-12-28: 요거트 가루
     cream: { color: '#fffaf0', amt: 0.12, d: 0.99, cream: true },
     matcha: { color: '#6f9a3a', amt: 0.16, d: 1.0, tint: 8 },
     brown_sugar: { color: '#5a3015', amt: 0.1, d: 1.4, tint: 8, tiger: true },
-    mint_syrup: { color: '#7fd6b4', amt: 0.14, d: 1.3, tint: 4 },
+    caramel_syrup: { color: '#c98a3e', amt: 0.06, d: 1.3, tint: 6 },      // 2026-12-28
+    green_grape_syrup: { color: '#b9d36a', amt: 0.14, d: 1.3, tint: 5 },  // 2026-12-28
+    melon_syrup: { color: '#4fbf5e', amt: 0.12, d: 1.3, tint: 6 },        // 2026-12-28
     // 덩어리 재료: 갈거나 으깨면 액체가 된다 (shape: 잔 속 모양, seeds: 으깼을 때 씨)
     mango: { color: '#f4a43a', amt: 0.28, chunk: true, tint: 6, shape: 'cube', fill: '#f39a1f', edge: '#d27a0c' },
     banana: { color: '#f3dc7a', amt: 0.28, chunk: true, tint: 3, shape: 'round', fill: '#f8e9a8', edge: '#d9bb4a' },
     watermelon: { color: '#ef5a6a', amt: 0.42, chunk: true, tint: 4, juicy: true, shape: 'wedge', fill: '#ef5a6a', edge: '#3f8a35' },
-    kiwi: { color: '#8cbf3f', amt: 0.22, chunk: true, tint: 4, seeds: '#1f1a12', shape: 'round', fill: '#8cbf3f', edge: '#6b5030' },
-    sweet_potato: { color: '#f0c46a', amt: 0.28, chunk: true, tint: 4, shape: 'cube', fill: '#f0c46a', edge: '#8a4a5a' },
     cookie: { color: '#4a3a33', amt: 0.08, chunk: true, tint: 2, seeds: '#2a1d18', shape: 'disc', fill: '#3a2a22', edge: '#1d1410' },
   };
 
@@ -64,7 +61,18 @@ window.MixSVG = (function () {
       pearls: false, scoop: false, drizzle: null, domeDrizzle: null };
     let caption = '';
     steps.forEach(st => {
-      const k = st.k, name = ITEMS[k].name, L = LOOK[k];
+      const k = st.k;
+      let name, L;
+      if (k === 'shot') {
+        // 샷잔: 담은 재료를 미리 섞어 한 번에 붓는다 (2026-12-28)
+        const parts = (st.sub || []).filter(x => LOOK[x] && !LOOK[x].chunk).map(x => ({ k: x, ...LOOK[x] }));
+        name = '샷잔';
+        L = parts.length ? mixAll(parts, 'shot') : null;
+        // 샷잔의 밀도는 담은 재료의 평균이다: 에스프레소만 담으면 우유 위에 뜨고,
+        // 시럽·소스가 섞이면 무거워져 우유 위에 부어도 파고들며 섞인다 (2026-12-28 사용자 지시)
+        // 샷잔은 한 잔(약 30ml)이라 우유와 섞이면 색이 생각보다 옅어진다
+        if (L) { L.pulp = null; L.shot = true; L.tint = L.tint * 0.45; S.lastShot = L.color; }
+      } else { name = ITEMS[k].name; L = LOOK[k]; }
       S.effect = null;
       S.liquids.forEach(l => { delete l.fresh; });
       if (L && L.chunk) { S.chunks.push(k); S.smooth = false; caption = `${name}${josa(name, '을', '를')} 넣었어요`; }
@@ -79,6 +87,8 @@ window.MixSVG = (function () {
         // 위에서부터 보면서, 새로 붓는 것보다 가볍거나 같은 층은 새 액체와 섞인다
         let i = S.liquids.length - 1;
         while (i >= 0 && S.liquids[i].d <= nw.d + 0.002) i--;
+        // 샷잔으로 부은 적은 양의 커피 위에 다른 음료를 부으면 무게와 상관없이 섞인다
+        if (i === S.liquids.length - 1 && i >= 0 && S.liquids[i].shot) i--;
         const above = S.liquids.slice(i + 1);
         if (!above.length) {
           nw.fresh = 'grow';
@@ -99,6 +109,7 @@ window.MixSVG = (function () {
       else if (k === 'ice') { S.ice = true; S.smooth = false; caption = '얼음을 넣었어요'; }
       else if (k === 'lemon_slice') { S.slice = true; caption = '레몬 조각을 넣었어요'; }
       else if (k === 'whipped') { S.dome = true; caption = '휘핑크림을 짜 올렸어요'; }
+      else if (k === 'shot') { caption = '샷잔이 비어 있어요'; }
       else if (k === 'stir' || k === 'shake') {
         const mix = S.liquids.filter(l => !l.cream);
         if (mix.length) {
@@ -178,6 +189,8 @@ window.MixSVG = (function () {
 
   function render(steps, ITEMS, opts) {
     opts = opts || {};
+    const G = window.Glass3D.shape(opts.cup);
+    const { BOTTOM, xl, xr, UNIT } = G;
     const S = simulate(steps, ITEMS, opts.formal);
     const last = opts.animate && steps.length ? steps[steps.length - 1].k : null;
     const rand = rng(7 + steps.length);
@@ -185,7 +198,8 @@ window.MixSVG = (function () {
     const raise = S.ice && S.liquids.length ? 0.08 : 0;
     const solid = S.chunks.length * 0.05 + (S.pearls ? 0.06 : 0);
     const total = sum(S.liquids, 'amt') * (1 + raise) + solid;
-    const above = (S.foam ? 0.1 : 0) + (S.creamTop ? 0.14 : 0) + (S.scoop ? 0.12 : 0);
+    const peak = S.smooth && S.liquids.length === 1 && S.liquids[0].thick;
+    const above = (S.foam ? 0.1 : 0) + (S.creamTop ? 0.14 : 0) + (S.scoop ? 0.12 : 0) + (peak ? 0.3 : 0);
     const scale = (total + above) > 0.9 ? (0.9 - above - solid) / Math.max(sum(S.liquids, 'amt'), 0.01) : 1 + raise;
 
     let liquid = '', y = BOTTOM;
@@ -193,6 +207,7 @@ window.MixSVG = (function () {
       const h = Math.max(4, l.amt * scale * UNIT);
       const y2 = y - h;
       let inner = G.layer(y2, y, l.color);
+      if (peak) inner += frostSVG(G, y2, y, rand, l.color);
       if (l.pulp) for (let n = 0; n < 9; n++) {
         const py = y2 + 6 + rand() * Math.max(2, h - 8), px = xl(py) + 8 + rand() * (xr(py) - xl(py) - 16);
         inner += `<circle cx="${px.toFixed(1)}" cy="${py.toFixed(1)}" r="${(1.4 + rand() * 1.6).toFixed(1)}" fill="${l.pulp}" opacity=".75"/>`;
@@ -246,8 +261,9 @@ window.MixSVG = (function () {
       extras += '</g>';
       surface = fy;
     }
-    if (S.smooth) extras += G.ellipse(surface, '#ffffff', 'opacity=".18"');
     let crown = surface;
+    if (peak) { extras += `<g class="${last === 'blend' ? 'pop' : ''}">${peakSVG(G, surface, S.liquids[0].color, false, rand)}</g>`; crown = surface - 70; }
+    else if (S.smooth) extras += G.ellipse(surface, '#ffffff', 'opacity=".18"');
     if (S.creamTop) {
       const cy = surface - 0.14 * UNIT;
       extras += `<g class="${last === 'whip' ? 'pop' : ''}">${G.layer(cy, surface, '#fffaf0')}<path d="M${xl(cy) + 14} ${cy + 2} q12 -6 24 0 t24 0 t24 0" stroke="#eadfc9" fill="none"/></g>`;
@@ -255,7 +271,7 @@ window.MixSVG = (function () {
     }
     if (S.scoop) {
       const cy = (S.liquids.length ? top : BOTTOM - 4) - 24;
-      extras += `<g class="${last === 'icecream' ? 'drop' : ''}">${scoopSVG(100, cy, S.drizzle)}</g>`;
+      extras += `<g class="${last === 'icecream' ? 'drop' : ''}">${scoopSVG(G.CX, cy, S.drizzle)}</g>`;
       crown = Math.min(crown, cy - 26);
     }
     if (S.ice) {
@@ -278,7 +294,8 @@ window.MixSVG = (function () {
 
     // 동작 연출 (마지막으로 누른 것만)
     let fx = '';
-    if (last && LOOK[last] && !LOOK[last].chunk) fx += `<path class="stream" d="M114 -22 Q107 ${top - 40} 102 ${top}" stroke="${LOOK[last].color}" stroke-width="7" fill="none" stroke-linecap="round"/>`;
+    const streamColor = last === 'shot' ? S.lastShot : (last && LOOK[last] && !LOOK[last].chunk ? LOOK[last].color : null);
+    if (streamColor) fx += `<path class="stream" d="M114 -22 Q107 ${top - 40} 102 ${top}" stroke="${streamColor}" stroke-width="7" fill="none" stroke-linecap="round"/>`;
     if (last === 'stir') fx += `<g class="spoon"><line x1="100" y1="-20" x2="100" y2="${Math.max(top + 30, 120)}" stroke="#9aa3a8" stroke-width="5" stroke-linecap="round"/><ellipse cx="100" cy="${Math.max(top + 34, 124)}" rx="6" ry="9" fill="#9aa3a8"/></g>`;
     if (last === 'blend') fx += `<g class="spin" style="transform-origin:100px ${BOTTOM - 30}px"><path d="M80 ${BOTTOM - 30} h40 M100 ${BOTTOM - 50} v40" stroke="#6d7479" stroke-width="5" stroke-linecap="round"/></g>`;
     if (last === 'whip') fx += `<g class="whisk"><line x1="100" y1="-20" x2="100" y2="40" stroke="#8b6b4a" stroke-width="5"/><ellipse cx="100" cy="56" rx="10" ry="18" fill="none" stroke="#9aa3a8" stroke-width="2.5"/><ellipse cx="100" cy="56" rx="4" ry="18" fill="none" stroke="#9aa3a8" stroke-width="2"/></g>`;
@@ -288,8 +305,79 @@ window.MixSVG = (function () {
     const empty = !steps.length ? `<text x="100" y="150" text-anchor="middle" font-size="12" fill="#a08a6c">빈 잔</text>` : '';
     return `<svg class="mix-svg" viewBox="0 -28 200 296" xmlns="http://www.w3.org/2000/svg">${G.defs()}
       <defs><pattern id="mxcloudy" width="8" height="8" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="1.4" fill="#fff" opacity=".2"/></pattern></defs>
-      ${G.shadow()}<g class="${last === 'shake' ? 'glass shake' : 'glass'}">${G.back()}${liquid}${extras}${G.front()}</g>${fx}${empty}</svg>`;
+      ${G.zoom(`${G.shadow()}<g class="glass">${G.back()}${liquid}${extras}${G.front()}</g>${fx}`)}${empty}</svg>`;
   }
 
-  return { render, simulate, scoopSVG, scoopDrizzleSVG, drizzleSVG };
+  const lighten = (c, f) => toHex(hex(c).map(v => v + (255 - v) * f));
+
+  // 스무디의 뿔 모양 윗면 (2026-12-28): 잔 입구 위로 봉긋 솟고 끝이 살짝 말린다. 사각사각한 얼음 결이 보인다
+  function peakSVG(G, y, color, sil, rand) {
+    const { xl, xr } = G;
+    const l = xl(y) + 2, r = xr(y) - 2, w = r - l, cx = (l + r) / 2;
+    // 아이스크림처럼 두 단으로 봉긋 쌓이고 끝이 뾰족하게 말린 모양
+    const d = `M${l} ${y} C${l - 4} ${y - 14} ${l + w * 0.04} ${y - 26} ${l + w * 0.16} ${y - 28}
+      C${l + w * 0.1} ${y - 40} ${cx - w * 0.22} ${y - 50} ${cx - w * 0.06} ${y - 52}
+      C${cx - w * 0.04} ${y - 62} ${cx + 2} ${y - 68} ${cx + 10} ${y - 70}
+      C${cx + 6} ${y - 62} ${cx + w * 0.12} ${y - 56} ${cx + w * 0.2} ${y - 50}
+      C${cx + w * 0.34} ${y - 46} ${r - w * 0.08} ${y - 36} ${r - w * 0.14} ${y - 28}
+      C${r + 2} ${y - 26} ${r + 4} ${y - 14} ${r} ${y} Z`;
+    if (sil) return `<path d="${d}" fill="${color}"/>`;
+    const hi = lighten(color, 0.4), lo = darken(color, 0.8);
+    let out = `<path d="${d}" fill="${color}" stroke="${lo}" stroke-opacity=".35" stroke-width="1.2"/>
+      <path d="${d}" fill="url(#g3cyl)" opacity=".8"/>
+      <path d="M${l + 6} ${y - 4} C${l + w * 0.3} ${y - 16} ${r - w * 0.3} ${y - 16} ${r - 6} ${y - 4}" stroke="${lo}" stroke-width="2.6" fill="none" stroke-linecap="round" opacity=".55"/>
+      <path d="M${l + w * 0.14} ${y - 27} C${cx - w * 0.1} ${y - 38} ${cx + w * 0.2} ${y - 38} ${r - w * 0.14} ${y - 27}" stroke="${lo}" stroke-width="2.4" fill="none" stroke-linecap="round" opacity=".55"/>
+      <path d="M${cx - w * 0.07} ${y - 51} C${cx} ${y - 56} ${cx + w * 0.12} ${y - 54} ${cx + w * 0.2} ${y - 49}" stroke="${lo}" stroke-width="2" fill="none" stroke-linecap="round" opacity=".5"/>
+      <path d="M${l + w * 0.1} ${y - 14} C${l + w * 0.14} ${y - 22} ${l + w * 0.22} ${y - 26} ${l + w * 0.3} ${y - 27}" stroke="${hi}" stroke-width="3.2" fill="none" stroke-linecap="round" opacity=".9"/>
+      <path d="M${l + w * 0.24} ${y - 38} C${l + w * 0.28} ${y - 45} ${cx - w * 0.12} ${y - 49} ${cx - w * 0.05} ${y - 50}" stroke="${hi}" stroke-width="3" fill="none" stroke-linecap="round" opacity=".9"/>
+      <path d="M${cx - 1} ${y - 58} C${cx + 1} ${y - 63} ${cx + 4} ${y - 66} ${cx + 8} ${y - 68}" stroke="${hi}" stroke-width="2.4" fill="none" stroke-linecap="round" opacity=".9"/>`;
+    for (let n = 0; n < 40; n++) {
+      const t = rand(), py = y - 3 - t * 56, span = (1 - t * 0.85) * w * 0.44;
+      const px = cx - span + rand() * span * 2;
+      out += `<circle cx="${px.toFixed(1)}" cy="${py.toFixed(1)}" r="${(0.6 + rand() * 1.2).toFixed(1)}" fill="${n % 3 ? '#ffffff' : lo}" opacity="${n % 3 ? 0.8 : 0.4}"/>`;
+    }
+    return out;
+  }
+  // 걸쭉한 스무디 층의 결: 잘게 부서진 얼음 알갱이와 굵은 결무늬
+  function frostSVG(G, y1, y2, rand, color) {
+    const { xl, xr } = G;
+    const lo = darken(color, 0.88);
+    let out = '';
+    for (let n = 0; n < 34; n++) {
+      const py = y1 + 4 + rand() * Math.max(2, y2 - y1 - 8), px = xl(py) + 6 + rand() * (xr(py) - xl(py) - 12);
+      out += `<circle cx="${px.toFixed(1)}" cy="${py.toFixed(1)}" r="${(0.6 + rand() * 1.2).toFixed(1)}" fill="${n % 4 ? '#ffffff' : lo}" opacity="${n % 4 ? 0.6 : 0.4}"/>`;
+    }
+    for (let n = 0; n < 4; n++) {
+      const py = y1 + 10 + rand() * Math.max(2, y2 - y1 - 20), px = xl(py) + 10 + rand() * (xr(py) - xl(py) - 50);
+      out += `<path d="M${px.toFixed(1)} ${py.toFixed(1)} q12 -6 24 -1 t22 2" stroke="${lo}" stroke-opacity=".35" stroke-width="1.6" fill="none" stroke-linecap="round"/>`;
+    }
+    return out;
+  }
+  // 작업대 옆 샷잔 그림 (담긴 재료가 섞인 색으로 찬다)
+  function shotFill(sub) {
+    const parts = (sub || []).filter(k => LOOK[k] && !LOOK[k].chunk).map(k => ({ k, ...LOOK[k] }));
+    return parts.length ? mixAll(parts, 'shot').color : null;
+  }
+  function shotSVG(sub) {
+    const c = shotFill(sub), n = (sub || []).length;
+    const h = Math.min(40, 12 + n * 12);
+    return `<svg class="shot-svg" viewBox="0 0 60 70" xmlns="http://www.w3.org/2000/svg">
+      <ellipse cx="30" cy="64" rx="20" ry="4" fill="#5e3b22" opacity=".15"/>
+      <path d="M12 10 L16 60 h28 L48 10 z" fill="rgba(232,242,243,.35)"/>
+      ${c ? `<path d="M${(16 - 4 * (h / 50)).toFixed(1)} ${60 - h} L16 60 h28 L${(44 + 4 * (h / 50)).toFixed(1)} ${60 - h} z" fill="${c}"/><ellipse cx="30" cy="${60 - h}" rx="${(14 + 4 * (h / 50)).toFixed(1)}" ry="2.5" fill="${lighten(c, 0.25)}"/>` : ''}
+      <path d="M12 10 L16 60 h28 L48 10" fill="none" stroke="#5b3f2c" stroke-width="2.4" stroke-linejoin="round"/>
+      <ellipse cx="30" cy="10" rx="18" ry="3.5" fill="none" stroke="#5b3f2c" stroke-width="2"/>
+      <path d="M17 16 L20 54" stroke="#fff" stroke-opacity=".6" stroke-width="2.4" stroke-linecap="round"/>
+    </svg>`;
+  }
+  function shotIcon(sub) {
+    const c = shotFill(sub) || '#e9e1d2';
+    return `<svg class="ico" viewBox="0 0 48 48" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+      <path d="M12 8 L15 40 h18 L36 8 z" fill="#f4efe6" stroke="#5b3f2c" stroke-width="1.8"/>
+      <path d="M13.6 22 L15 40 h18 L34.4 22 z" fill="${c}"/>
+      <path d="M38 12 q6 4 2 10" stroke="#5b3f2c" stroke-width="1.8" fill="none" stroke-linecap="round"/><path d="M41 22 l-2 3 l4 0 z" fill="#5b3f2c"/>
+    </svg>`;
+  }
+
+  return { render, simulate, scoopSVG, scoopDrizzleSVG, drizzleSVG, peakSVG, frostSVG, shotSVG, shotIcon };
 })();

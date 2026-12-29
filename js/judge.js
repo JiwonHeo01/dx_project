@@ -5,18 +5,19 @@
  *  - 배움 모드: 아무것도 보여 주지 않고 기록으로만 저장 (관리자 대시보드)
  */
 window.Judge = (function () {
-  const { ITEMS } = window.GAME_DATA;
+  // 샷잔 단계는 'shot:재료+재료' 하나의 항목으로 본다 (2026-12-28). 샷잔에 담은 재료가 다르면 다른 항목이다.
+  const { stepKey, keyType, keyName } = window.GAME_DATA;
 
   function judge(problem, steps) {
-    const keys = steps.map(s => s.k);
-    // 장식·토핑도 정답표의 다른 항목과 똑같이 본다. 빠뜨리면 틀린다 (4차 검토 4장, 2026-12-25 — P3·P4의 "장식은 빠뜨려도 정답" 폐지)
-    const ans = problem.answer;
+    const keys = steps.map(stepKey);
+    // 장식·토핑도 정답표의 다른 항목과 똑같이 본다. 빠뜨리면 틀린다 (4차 검토 4장, 2026-12-25)
+    const ans = problem.answer.map(a => ({ key: stepKey(a), r: a.r }));
     const ansMap = {};
-    ans.forEach(a => { ansMap[a.k] = a; });
+    ans.forEach(a => { ansMap[a.key] = a; });
 
     const part = type => {
-      const need = ans.filter(a => ITEMS[a.k].type === type).map(a => a.k);
-      const have = keys.filter(k => ITEMS[k].type === type);
+      const need = ans.filter(a => keyType(a.key) === type).map(a => a.key);
+      const have = keys.filter(k => keyType(k) === type);
       const correct = have.filter(k => need.includes(k));
       return {
         need: need.length,
@@ -29,13 +30,12 @@ window.Judge = (function () {
     const ing = part('ing');
     const act = part('act');
 
-    // 순서: 정답에 있는 항목끼리의 순서가 정답 순서(r)를 거스르지 않는가
-    // r이 null인 항목(예: 갈기·흔들기 없는 음료의 얼음)은 언제 넣어도 되므로 순서 비교에서 뺀다
-    const common = steps.filter(s => ansMap[s.k]);
-    const ordered = common.filter(s => ansMap[s.k].r != null);
+    // 순서: 정답에 있는 항목끼리의 순서가 정답 순서(r)를 거스르지 않는가. r이 null인 항목은 순서 비교에서 뺀다
+    const common = keys.filter(k => ansMap[k]);
+    const ordered = common.filter(k => ansMap[k].r != null);
     let orderOk = true;
     for (let i = 1; i < ordered.length; i++) {
-      if (ansMap[ordered[i].k].r < ansMap[ordered[i - 1].k].r) { orderOk = false; break; }
+      if (ansMap[ordered[i]].r < ansMap[ordered[i - 1]].r) { orderOk = false; break; }
     }
     const orderJudgeable = ordered.length >= 2;
 
@@ -49,12 +49,11 @@ window.Judge = (function () {
 
   // 관리자 대시보드용 "틀린 항목" 요약 (학생 화면에는 쓰지 않는다)
   function wrongItems(j) {
-    const name = k => ITEMS[k].name;
     const out = [];
-    j.ing.missing.forEach(k => out.push(`빠진 재료: ${name(k)}`));
-    j.ing.extra.forEach(k => out.push(`필요 없는 재료: ${name(k)}`));
-    j.act.missing.forEach(k => out.push(`빠진 동작: ${name(k)}`));
-    j.act.extra.forEach(k => out.push(`필요 없는 동작: ${name(k)}`));
+    j.ing.missing.forEach(k => out.push(`빠진 재료: ${keyName(k)}`));
+    j.ing.extra.forEach(k => out.push(`필요 없는 재료: ${keyName(k)}`));
+    j.act.missing.forEach(k => out.push(`빠진 동작: ${keyName(k)}`));
+    j.act.extra.forEach(k => out.push(`필요 없는 동작: ${keyName(k)}`));
     if (j.order.judgeable && !j.order.ok) out.push('순서 틀림');
     return out;
   }

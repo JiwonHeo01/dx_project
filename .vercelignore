@@ -6,3 +6,5 @@ supabase/
 *.gs
 .claude/
 images/game-example.png
+# 내부 검토용 정답 페이지 (정답이 그대로 보임)
+recipe-check.html

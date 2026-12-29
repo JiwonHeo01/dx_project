@@ -14,7 +14,7 @@
 window.Store = (function () {
   const cfg = window.SUPABASE_CONFIG;
   const live = !!(cfg && cfg.url && cfg.anonKey);
-  const { defaultWeeks, DEFAULT_RARES } = window.GAME_DATA;
+  const { defaultWeeks } = window.GAME_DATA;
   let sb = null;
 
   const SDK = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2';
@@ -61,21 +61,22 @@ window.Store = (function () {
   function withDefaults(key, g) {
     return Object.assign({ name: '', startDate: today(), weekDays: 7, boardOn: true }, g, {
       key,
-      weeks: g && g.weeks && g.weeks.length ? g.weeks : defaultWeeks(key),
-      rares: g && g.rares && g.rares.length ? g.rares : DEFAULT_RARES.slice(),
+      // 2026-12-28: 주차표 대신 6단계 과정(모든 매장 같음). 저장된 주차표·주별 레어는 쓰지 않는다
+      weeks: defaultWeeks(),
+      rares: [],
     });
   }
 
   /* ---------- 시연 모드 (메모리) ---------- */
   const mem = { groups: {}, members: {}, records: {}, board: {}, roster: {} };
   function demoGroup(key, name) {
-    mem.groups[key] = { name, ownerUid: 'demo-admin', createdAt: Date.now(), startDate: today(), weekDays: 7, boardOn: true, weeks: defaultWeeks(key), rares: DEFAULT_RARES.slice() };
+    mem.groups[key] = { name, ownerUid: 'demo-admin', createdAt: Date.now(), startDate: today(), weekDays: 7, boardOn: true, weeks: defaultWeeks(), rares: [] };
     mem.records[key] = mem.records[key] || [];
     mem.board[key] = mem.board[key] || {};
     mem.members[key] = mem.members[key] || {};
   }
   function seedDemo() {
-    demoGroup('DEMO24', '시연용 그룹 (예시 데이터)');
+    demoGroup('DEMO24', '시연용 매장 (예시 데이터)');
     const ex = (nickname, problemId, drinkName, attempts, wrong, hints, solved) => ({
       sample: true, mode: 'learn', nickname, studentUid: 'demo-' + nickname,
       problemId, drinkName, solved, wrongAttempts: attempts - 1,
@@ -93,6 +94,37 @@ window.Store = (function () {
       ex('레몬', 'strawberry_ade', '딸기 에이드', 3, [['빠진 재료: 탄산수', '필요 없는 재료: 우유'], ['순서 틀림'], []], 2, true),
     );
     [['별빛', 312], ['토끼', 205], ['레몬', 148]].forEach(([n, best]) => { mem.board.DEMO24['w1_demo-' + n] = { uid: 'demo-' + n, nickname: n, week: 1, best }; });
+    seedDemoNotebook();
+  }
+  // 시연 계정 demo01의 레시피 수첩이 비어 보이지 않게 도전 모드 기록을 미리 넣는다 (2026-12-28).
+  // 1주 차 배움 과제 음료는 건드리지 않아 배움 모드 시연은 처음부터 할 수 있다.
+  // 80점 이상 8잔(선명한 카드, 레벨 2), 80점 미만 4잔(흐린 카드), 레어 1잔(금테 카드).
+  function seedDemoNotebook() {
+    const { PROBLEMS, RARES, ITEMS, RATING_MULT } = window.GAME_DATA;
+    const byId = {}; PROBLEMS.concat(RARES).forEach(p => { byId[p.id] = p; });
+    const weeks = defaultWeeks();
+    const rec = (p, cup, rare, minsAgo) => {
+      const clueIds = Object.keys(p.clues);
+      const found = clueIds.slice(0, Math.max(2, clueIds.length - (cup === 100 ? 0 : 2)));
+      return {
+        sample: true, mode: 'challenge', week: 1, nickname: '테스트', studentUid: 'demo-demo01',
+        problemId: p.id, drinkName: p.name, solved: cup === 100, rare, cupScore: cup,
+        points: Math.round(cup * (rare ? 2 : (RATING_MULT[p.rating] || 1))),
+        attemptsDetail: [{ wrongItems: cup === 100 ? [] : ['순서 틀림'] }],
+        foundClues: found.map((id, i) => ({ id, text: p.clues[id], at: 6 + i * 7 })),
+        finalSteps: p.answer.map(a => ({ k: a.k, sub: a.sub, name: window.GAME_DATA.stepName(a) })),
+        durationSec: 40 + found.length * 6,
+        createdAt: Date.now() - minsAgo * 60000,
+      };
+    };
+    // 1단계(기본 커피)를 모두 끝내 2단계와 도전 모드가 열린 상태
+    const got = weeks[0].concat(weeks[1].slice(0, 2));
+    const met = weeks[1].slice(2, 4);
+    let ago = 3000;
+    got.forEach((id, i) => byId[id] && mem.records.DEMO24.push(rec(byId[id], i % 3 === 2 ? 86 : 100, false, (ago -= 90))));
+    met.forEach(id => byId[id] && mem.records.DEMO24.push(rec(byId[id], 64, false, (ago -= 90))));
+    const rare0 = window.GAME_DATA.RARES[0];
+    if (rare0) mem.records.DEMO24.push(rec(rare0, 100, true, (ago -= 90)));
   }
   seedDemo();
   // 시연용 발급 명단: demo01~demo05 (DEMO24)
@@ -101,7 +133,7 @@ window.Store = (function () {
   /* ---------- 학생 가입·로그인 (2026-12-28 운영자 발급 방식) ----------
    * 첫 가입: 그룹 키 + 발급 학생 아이디 + 비밀번호(6자 이상) + 닉네임 → 그 뒤 로그인: 아이디 + 비밀번호 */
   const ERR = {
-    NOT_ISSUED: '그룹 키나 학생 아이디가 맞지 않아요. 선생님께 받은 종이를 다시 확인해 주세요.',
+    NOT_ISSUED: '매장 코드나 크루 아이디가 맞지 않아요. 매니저에게 받은 정보를 다시 확인해 주세요.',
     ALREADY_ACTIVATED: '이미 가입한 아이디예요. "로그인"에서 아이디와 비밀번호로 들어와 주세요.',
     WEAK_PASSWORD: '비밀번호는 6자 이상으로 정해 주세요.',
     BAD_NICKNAME: '닉네임은 1~12자로 적어 주세요.',
@@ -111,7 +143,7 @@ window.Store = (function () {
 
   async function playerFromSession(user) {
     const m = ok(await sb.from('members').select('group_key, nickname').eq('uid', user.id).maybeSingle());
-    if (!m) throw new Error('이 계정은 학생 계정이 아니에요. 선생님은 선생님 대시보드 사이트에서 로그인해 주세요.');
+    if (!m) throw new Error('이 계정은 크루 계정이 아니에요. 매니저는 매니저 대시보드 사이트에서 로그인해 주세요.');
     return { groupKey: m.group_key, nickname: m.nickname, uid: user.id, userId: user.email.split('@')[0] };
   }
 
@@ -213,7 +245,7 @@ window.Store = (function () {
   const isStudentEmail = e => /@students\.hanjan\.app$/.test(e || '');
   async function adminLogin(email, password) {
     if (!live) return { uid: 'demo-admin', email: '시연용 관리자' };
-    if (isStudentEmail(String(email || '').trim().toLowerCase())) throw new Error('학생 계정으로는 대시보드에 들어올 수 없습니다.');
+    if (isStudentEmail(String(email || '').trim().toLowerCase())) throw new Error('크루 계정으로는 대시보드에 들어올 수 없습니다.');
     await ready();
     const { data, error } = await sb.auth.signInWithPassword({ email, password });
     if (error) throw new Error('이메일이나 비밀번호가 맞지 않습니다.');

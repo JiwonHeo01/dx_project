@@ -2,9 +2,6 @@
  * 그림의 각 부분(층, 얼음, 기포, 거품 등)은 data-clue 속성을 가져, 누르면 단서 카드가 생긴다 (T4).
  */
 window.DrinkSVG = (function () {
-  const G = window.Glass3D;
-  const { BOTTOM, xl, xr } = G;
-  const UNIT = 190;
 
   function rng(seed) { let s = seed; return () => (s = (s * 9301 + 49297) % 233280) / 233280; }
 
@@ -17,6 +14,9 @@ window.DrinkSVG = (function () {
   function render(problem, opts) {
     opts = Object.assign({ interactive: true, silhouette: false, found: [] }, opts || {});
     const spec = problem.svg;
+    // 잔 모양: 아이스 = 긴 유리잔, 뜨거운 음료 = 투명 머그잔, 아포가토 = 에스프레소 잔 (2026-12-28)
+    const G = window.Glass3D.shape(problem.cup);
+    const { BOTTOM, xl, xr, UNIT } = G;
     const sil = opts.silhouette;
     const col = c => (sil ? '#cdbf9c' : c);
     const rand = rng(problem.id.length * 97 + 13);
@@ -37,6 +37,7 @@ window.DrinkSVG = (function () {
       }
       // 알갱이를 따로 누를 수 있는 단서로 둘 때(pulpClue)는 층과 나눠 그린다
       if (!spec.pulpClue) inner += pulpDots;
+      if (L.thick && !sil && spec.peak) inner += window.MixSVG.frostSVG(G, y2, y, rand, L.color);
       if (L.thick && !sil) {
         for (let k = 0; k < 8; k++) {
           const py = y2 + 10 + rand() * (y - y2 - 16);
@@ -85,8 +86,8 @@ window.DrinkSVG = (function () {
     if (spec.scoop) {
       const cy = liquidTop - 24;
       const M = window.MixSVG;
-      out += area(spec.scoop, sil ? `<circle cx="100" cy="${cy - 4}" r="32" fill="#d9ceb0"/>` : M.scoopSVG(100, cy, null), opts);
-      if (spec.drizzle && !sil) out += area(spec.drizzle, M.scoopDrizzleSVG(100, cy, spec.drizzleColor || '#5a3220'), opts);
+      out += area(spec.scoop, sil ? `<circle cx="${G.CX}" cy="${cy - 4}" r="32" fill="#d9ceb0"/>` : M.scoopSVG(G.CX, cy, null), opts);
+      if (spec.drizzle && !sil) out += area(spec.drizzle, M.scoopDrizzleSVG(G.CX, cy, spec.drizzleColor || '#5a3220'), opts);
       crown = cy - 26;
     }
     if (spec.foam) {
@@ -101,6 +102,11 @@ window.DrinkSVG = (function () {
       crown = fy;
     }
 
+    if (spec.peak) {
+      const topColor = spec.layers[spec.layers.length - 1].color;
+      out += area(spec.peak, window.MixSVG.peakSVG(G, liquidTop, col(topColor), sil, rand), opts);
+      crown = liquidTop - 70;
+    }
     if (spec.surface) {
       out += area(spec.surface, `${G.ellipse(liquidTop, col(spec.surfaceColor || '#f8bd5c'))}<path d="M${G.CX - 30} ${liquidTop} q15 -5 30 0 t30 0" stroke="${sil ? 'transparent' : (spec.surfaceLine || '#e48f1e')}" stroke-width="1.5" fill="none"/>`, opts);
     }
@@ -146,15 +152,16 @@ window.DrinkSVG = (function () {
 
     if (spec.steam) {
       let inner = '';
-      [74, 100, 126].forEach((x, k) => {
-        inner += `<path class="steam" style="animation-delay:${k * 0.6}s" d="M${x} 26 q-8 -8 0 -16 q8 -8 0 -16" stroke="${sil ? '#d9ceb0' : '#b9a98f'}" stroke-width="3" fill="none" stroke-linecap="round"/>`;
+      const sy = Math.min(G.TOP, crown - (spec.dome ? 44 : 0)) - 14;
+      [G.CX - 26, G.CX, G.CX + 26].forEach((x, k) => {
+        inner += `<path class="steam" style="animation-delay:${k * 0.6}s" d="M${x} ${sy} q-8 -8 0 -16 q8 -8 0 -16" stroke="${sil ? '#d9ceb0' : '#b9a98f'}" stroke-width="3" fill="none" stroke-linecap="round"/>`;
       });
-      inner += `<rect x="55" y="-14" width="90" height="42" fill="transparent"/>`;
+      inner += `<rect x="${G.CX - 45}" y="${sy - 40}" width="90" height="42" fill="transparent"/>`;
       out += area(spec.steam, inner, opts);
     }
 
     const extraDefs = `<defs><pattern id="cloudy" width="8" height="8" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="1.4" fill="#fff" opacity=".18"/><circle cx="6" cy="6" r="1" fill="#fff" opacity=".12"/></pattern></defs>`;
-    return `<svg class="drink-svg" viewBox="0 -24 200 290" xmlns="http://www.w3.org/2000/svg">${G.defs()}${extraDefs}${G.shadow()}${G.back(sil)}${out}${G.front(sil)}</svg>`;
+    return `<svg class="drink-svg" viewBox="0 -24 200 290" xmlns="http://www.w3.org/2000/svg">${G.defs()}${extraDefs}${G.zoom(G.shadow() + G.back(sil) + out + G.front(sil))}</svg>`;
   }
 
   return { render };

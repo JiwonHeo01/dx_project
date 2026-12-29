@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>레시피 정답 검사 — 한 잔의 단서 (내부용)</title>
+<!-- 내부 검토용 페이지: 정답이 그대로 보이므로 배포하지 않는다 (.vercelignore에 등록) -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<link rel="stylesheet" href="css/style.css">
+<style>
+  body { background: #f6f1ea; font-family: 'Pretendard Variable', Pretendard, sans-serif; color: #3a2a1e; }
+  .rc-wrap { max-width: 1180px; margin: 0 auto; padding: 24px 20px 120px; }
+  .rc-head { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; margin-bottom: 18px; }
+  .rc-head h1 { margin: 0; font-size: 1.5rem; }
+  .rc-head p { margin: 0; color: #7a6352; font-size: .9rem; }
+  .rc-bar { position: sticky; top: 0; z-index: 5; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 10px 12px; margin-bottom: 16px;
+    background: #fffaf3; border: 1px solid #e6d5bf; border-radius: 12px; box-shadow: 0 4px 14px rgba(60,40,20,.08); }
+  .rc-bar button, .rc-bar select, .rc-bar input { font: inherit; font-size: .88rem; padding: 6px 12px; border-radius: 999px; border: 1px solid #d9c3a5; background: #fff; color: #3a2a1e; cursor: pointer; }
+  .rc-bar input { cursor: text; min-width: 160px; border-radius: 8px; }
+  .rc-bar .on { background: #4a3426; color: #fff; border-color: #4a3426; }
+  .rc-bar .grow { flex: 1; }
+  .rc-bar .prog { font-weight: 700; font-size: .9rem; }
+  .rc-bar .copy { background: #4a6b3c; color: #fff; border-color: #4a6b3c; }
+  .rc-list { display: grid; gap: 14px; }
+  .rc { display: grid; grid-template-columns: 130px 1fr 300px; gap: 18px; padding: 16px 18px; background: #fffaf3; border: 1px solid #e6d5bf; border-radius: 14px; }
+  .rc.ok { border-color: #9dbb8c; background: #f6faf1; }
+  .rc.fix { border-color: #e0a36a; background: #fff6ec; }
+  .rc.rare { box-shadow: inset 4px 0 0 #e2bb5c; }
+  .rc-pic .drink-box { width: 120px; }
+  .rc-pic .drink-svg { width: 110px; }
+  .rc-title { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; margin-bottom: 6px; }
+  .rc-title b { font-size: 1.15rem; }
+  .rc-no { color: #a08670; font-size: .85rem; font-weight: 700; }
+  .rc-tag { font-size: .74rem; padding: 1px 8px; border-radius: 999px; background: #f1e3cf; color: #7a4a24; }
+  .rc-tag.rare { background: #f3d68c; color: #6b4a12; }
+  .rc-id { font-size: .72rem; color: #b09a86; font-family: ui-monospace, monospace; }
+  .rc-taste { margin: 4px 0 10px; font-size: .9rem; color: #5b4636; line-height: 1.5; }
+  .rc-taste em { font-style: normal; background: #fbe9cf; border-radius: 4px; padding: 0 2px; }
+  .rc-ans { display: flex; flex-direction: column; gap: 6px; }
+  .rc-step { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .rc-step .n { flex: 0 0 auto; min-width: 58px; font-size: .78rem; font-weight: 700; color: #7a6352; }
+  .chip { display: inline-flex; align-items: center; gap: 4px; font-size: .9rem; padding: 3px 10px; border-radius: 8px; background: #fff; border: 1px solid #e1cdb2; }
+  .chip.act { background: #eef3e8; border-color: #c4d4b4; color: #3e5a31; }
+  .chip.shot { background: #fbe7d2; border-color: #e0b48a; color: #8a4f22; }
+  .chip.act::before { content: '⚙'; font-size: .75rem; opacity: .7; }
+  .rc-note { font-size: .76rem; color: #a08670; margin-top: 6px; }
+  .rc-review { display: flex; flex-direction: column; gap: 8px; }
+  .rc-btns { display: flex; gap: 6px; }
+  .rc-btns button { flex: 1; font: inherit; font-size: .88rem; padding: 7px 0; border-radius: 8px; border: 1px solid #d9c3a5; background: #fff; cursor: pointer; }
+  .rc-btns .b-ok.on { background: #4a6b3c; color: #fff; border-color: #4a6b3c; }
+  .rc-btns .b-fix.on { background: #c27a45; color: #fff; border-color: #c27a45; }
+  .rc-review textarea { font: inherit; font-size: .86rem; min-height: 74px; padding: 8px; border-radius: 8px; border: 1px solid #d9c3a5; resize: vertical; background: #fff; }
+  .rc-clues { font-size: .78rem; color: #8a7362; }
+  .rc-clues summary { cursor: pointer; }
+  .rc-clues li { margin: 2px 0; }
+  .rc-out { position: fixed; inset: 0; background: rgba(40,27,18,.5); display: none; align-items: center; justify-content: center; z-index: 20; }
+  .rc-out.show { display: flex; }
+  .rc-out div { background: #fff; border-radius: 14px; padding: 18px; width: min(720px, 92vw); }
+  .rc-out textarea { width: 100%; min-height: 320px; font: inherit; font-size: .88rem; }
+  @media (max-width: 900px) { .rc { grid-template-columns: 110px 1fr; } .rc-review { grid-column: 1 / -1; } }
+</style>
+</head>
+<body>
+<div class="rc-wrap">
+  <div class="rc-head">
+    <h1>레시피 정답 검사</h1>
+    <p>게임 판정에 쓰는 정답표 그대로입니다. 같은 순서 번호끼리는 어느 쪽을 먼저 넣어도 정답이고, "아무 때나"는 순서를 보지 않습니다.</p>
+  </div>
+  <div class="rc-bar">
+    <button data-f="all" class="on">전체</button>
+    <button data-f="normal">일반</button>
+    <button data-f="rare">레어</button>
+    <button data-f="todo">미확인</button>
+    <button data-f="fix">수정 필요</button>
+    <select id="sort"><option value="game">게임 순서</option><option value="stage">단계·난이도순</option></select>
+    <input id="q" placeholder="음료·재료 검색">
+    <span class="grow"></span>
+    <span class="prog" id="prog"></span>
+    <button class="copy" id="copy">수정 요청 모아 보기</button>
+  </div>
+  <div class="rc-list" id="list"></div>
+</div>
+<div class="rc-out" id="out"><div>
+  <h3 style="margin-top:0">수정 요청 (채팅에 붙여 넣어 주세요)</h3>
+  <textarea id="outText" readonly></textarea>
+  <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:10px">
+    <button id="outCopy">복사</button><button id="outClose">닫기</button>
+  </div>
+</div></div>
+<script src="js/data.js"></script>
+<script src="js/glass3d.js"></script>
+<script src="js/drink-svg.js"></script>
+<script src="js/mix-svg.js"></script>
+<script>
+(() => {
+  const { PROBLEMS, RARES, ITEMS, stepName } = window.GAME_DATA;
+  const nm = a => stepName(a), tp = a => (a.k === 'shot' ? 'ing shot' : ITEMS[a.k].type);
+  const ALL = PROBLEMS.map((p, i) => ({ p, no: i + 1 })).concat(RARES.map((p, i) => ({ p, no: PROBLEMS.length + i + 1 })));
+  const KEY = 'hanjan-recipe-check-v2'; // 2026-12-28 메뉴 개편 뒤 새로 검사 // 이 검토 페이지에서만 쓰는 메모 (게임 기록과 무관)
+  let st = {}; try { st = JSON.parse(localStorage.getItem(KEY) || '{}'); } catch (e) { st = {}; }
+  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch (e) {} };
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const stars = r => '★'.repeat(r) + '☆'.repeat(4 - r);
+  let filter = 'all';
+
+  const tasteHTML = p => (p.taste || []).map(x => typeof x === 'string' ? esc(x) : `<em>${esc(x.t)}</em>`).join('');
+  const stepsOf = p => {
+    const groups = {}; const any = [];
+    p.answer.forEach(a => { if (a.r == null) any.push(a); else (groups[a.r] = groups[a.r] || []).push(a); });
+    return { ordered: Object.keys(groups).map(Number).sort((a, b) => a - b).map(r => ({ r, items: groups[r] })), any };
+  };
+  const chip = a => `<span class="chip ${tp(a)}">${esc(nm(a))}</span>`;
+  const plain = p => {
+    const s = stepsOf(p);
+    return s.ordered.map(g => `${g.r}) ${g.items.map(nm).join(' · ')}`).join(' → ') + (s.any.length ? ` / 아무 때나: ${s.any.map(nm).join(' · ')}` : '');
+  };
+
+  function card({ p, no }) {
+    const s = stepsOf(p), r = st[p.id] || {};
+    return `<article class="rc ${r.v || ''} ${p.rare ? 'rare' : ''}" data-id="${p.id}">
+      <div class="rc-pic"><div class="drink-box">${window.DrinkSVG.render(p, { interactive: false })}</div></div>
+      <div>
+        <div class="rc-title"><span class="rc-no">#${no}</span><b>${esc(p.name)}</b>
+          <span class="rc-tag">${stars(p.rating)}</span><span class="rc-tag">${p.stage}단계</span>
+          ${p.rare ? `<span class="rc-tag rare">${p.week}주 레어</span>` : ''}<span class="rc-id">${p.id}</span></div>
+        <p class="rc-taste">${tasteHTML(p)}</p>
+        <div class="rc-ans">
+          ${s.ordered.map(g => `<div class="rc-step"><span class="n">${g.items.length > 1 ? `${g.r}번 (같이)` : `${g.r}번`}</span>${g.items.map(chip).join('')}</div>`).join('')}
+          ${s.any.length ? `<div class="rc-step"><span class="n">아무 때나</span>${s.any.map(chip).join('')}</div>` : ''}
+        </div>
+        <details class="rc-clues"><summary>단서 ${Object.keys(p.clues).length}개 보기</summary><ul>${Object.values(p.clues).map(c => `<li>${esc(c)}</li>`).join('')}</ul></details>
+      </div>
+      <div class="rc-review">
+        <div class="rc-btns"><button class="b-ok ${r.v === 'ok' ? 'on' : ''}" data-v="ok">✓ 맞아요</button><button class="b-fix ${r.v === 'fix' ? 'on' : ''}" data-v="fix">✎ 고칠래요</button></div>
+        <textarea placeholder="고칠 내용 (예: 물 빼고 우유, 섞기 추가, 얼음을 맨 먼저)">${esc(r.memo || '')}</textarea>
+      </div>
+    </article>`;
+  }
+
+  function render() {
+    const q = document.getElementById('q').value.trim();
+    let rows = ALL.slice();
+    if (document.getElementById('sort').value === 'stage') rows.sort((a, b) => a.p.stage - b.p.stage || a.p.rating - b.p.rating);
+    rows = rows.filter(({ p }) => {
+      const v = (st[p.id] || {}).v;
+      if (filter === 'normal' && p.rare) return false;
+      if (filter === 'rare' && !p.rare) return false;
+      if (filter === 'todo' && v) return false;
+      if (filter === 'fix' && v !== 'fix') return false;
+      if (q && !(p.name.includes(q) || p.answer.some(a => nm(a).includes(q)))) return false;
+      return true;
+    });
+    document.getElementById('list').innerHTML = rows.map(card).join('') || '<p>해당하는 음료가 없어요.</p>';
+    prog();
+  }
+  function prog() {
+    const vs = ALL.map(({ p }) => (st[p.id] || {}).v);
+    document.getElementById('prog').textContent = `확인 ${vs.filter(Boolean).length} / ${ALL.length} · 맞음 ${vs.filter(v => v === 'ok').length} · 수정 ${vs.filter(v => v === 'fix').length}`;
+  }
+
+  document.querySelector('.rc-bar').addEventListener('click', e => {
+    const b = e.target.closest('[data-f]'); if (!b) return;
+    filter = b.dataset.f; document.querySelectorAll('[data-f]').forEach(x => x.classList.toggle('on', x === b)); render();
+  });
+  document.getElementById('q').addEventListener('input', render);
+  document.getElementById('sort').addEventListener('change', render);
+  document.getElementById('list').addEventListener('click', e => {
+    const b = e.target.closest('[data-v]'); if (!b) return;
+    const art = b.closest('.rc'), id = art.dataset.id, cur = st[id] || {};
+    cur.v = cur.v === b.dataset.v ? '' : b.dataset.v; st[id] = cur; save();
+    art.classList.remove('ok', 'fix'); if (cur.v) art.classList.add(cur.v);
+    art.querySelectorAll('[data-v]').forEach(x => x.classList.toggle('on', x.dataset.v === cur.v));
+    if (cur.v === 'fix') art.querySelector('textarea').focus();
+    prog();
+  });
+  document.getElementById('list').addEventListener('input', e => {
+    if (e.target.tagName !== 'TEXTAREA') return;
+    const art = e.target.closest('.rc'), id = art.dataset.id, cur = st[id] || {};
+    cur.memo = e.target.value;
+    if (cur.memo && !cur.v) { cur.v = 'fix'; art.classList.add('fix'); art.querySelector('.b-fix').classList.add('on'); prog(); }
+    st[id] = cur; save();
+  });
+  document.getElementById('copy').addEventListener('click', () => {
+    const lines = ALL.filter(({ p }) => (st[p.id] || {}).v === 'fix').map(({ p, no }) =>
+      `#${no} ${p.name} (${p.id})\n  지금: ${plain(p)}\n  수정: ${(st[p.id].memo || '(메모 없음)').trim()}`);
+    document.getElementById('outText').value = lines.length ? `레시피 수정 요청 ${lines.length}건\n\n` + lines.join('\n\n') : '수정 필요로 표시한 음료가 없어요.';
+    document.getElementById('out').classList.add('show');
+  });
+  document.getElementById('outClose').onclick = () => document.getElementById('out').classList.remove('show');
+  document.getElementById('outCopy').onclick = () => { const t = document.getElementById('outText'); t.select(); navigator.clipboard ? navigator.clipboard.writeText(t.value) : document.execCommand('copy'); };
+  render();
+})();
+</script>
+</body>
+</html>

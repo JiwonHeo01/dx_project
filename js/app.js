@@ -3,8 +3,7 @@
  */
 (function () {
   const G = window.GAME_DATA;
-  const { INGREDIENT_GROUPS, ACTIONS, ITEMS, PROBLEMS, RARES, CONFUSE, LEVEL_AT, LEVEL_SHELF, ITEM_CARD, levelOf, ratingLabel,
-    WEEK_COUNT, WEEK_STAGE, WEEK_TITLE, CHALLENGE_SEC } = G;
+  const { stepKey, stepName, INGREDIENT_GROUPS, ACTIONS, ITEMS, PROBLEMS, RARES, COURSE, ITEM_CARD, ratingLabel, CHALLENGE_SEC } = G;
   const app = document.getElementById('app');
   const navEl = document.getElementById('nav');
 
@@ -21,12 +20,12 @@
       recipeEmpty: '위 선반에서 재료와 도구를 넣는 순서대로 눌러 보세요.',
       submit: '음료 완성하기',
       notYet: '아직 완성되지 않았어요. 두 잔을 비교해 볼까요?',
-      reactions: ['와, 사진이랑 똑같아요! 고마워요!', '바로 이 맛이에요! 최고예요!', '우아, 정말 똑같아요. 잘 마실게요!'],
+      reactions: ['사진이랑 똑같네요. 감사합니다!', '네, 바로 이 맛이에요.', '딱 원하던 거예요. 잘 마실게요!'],
       solved: '음료 완성!',
       reveal: n => `이 음료는 「${n}」였어요.`,
       reflectQ: '이 음료에서 가장 결정적인 단서는 무엇이었나요?',
       next: '다음 음료로',
-      finish: '이번 과제 마치기',
+      finish: '이번 단계 마치기',
       hintPlace: '반짝이는 곳을 살펴보세요. 아직 찾지 못한 단서가 있어요.',
       aiTitle: '내 생각 피드백',
     },
@@ -93,8 +92,8 @@
     S.player ? showHome() : showStart();
   });
 
-  /* ---------- 진행: 모은 음료·레벨·주차 (L1·L2, M3, 5·6장) ---------- */
-  // 모은 음료(선명한 카드) = 배움 모드에서 완성했거나 도전 모드 한 잔 점수 80점 이상. 레어는 레벨에 넣지 않는다.
+  /* ---------- 진행: 모은 음료 · 6단계 과정 (2026-12-28 크루 온보딩) ---------- */
+  // 모은 음료(선명한 카드) = 배움 모드에서 완성했거나 도전 모드 한 잔 점수 80점 이상.
   const isCollected = r => r.solved || (r.cupScore != null && r.cupScore >= 80);
   async function loadProgress() {
     let recs = [];
@@ -104,23 +103,24 @@
       if (r.rare) { if (isCollected(r)) rareGot.add(r.problemId); else met.add(r.problemId); return; }
       if (isCollected(r)) got.add(r.problemId); else if (r.mode === 'challenge') met.add(r.problemId);
     });
-    return { recs, got, rareGot, met, level: levelOf(got.size) };
+    return { recs, got, rareGot, met };
   }
-  function currentWeek(group) {
-    const [y, m, d] = String(group.startDate).split('-').map(Number);
-    const start = new Date(y, (m || 1) - 1, d || 1);
+  // 도전 모드 순위표만 달력 주 단위로 매기고 매주 새로 시작한다 (매장 시작일 기준)
+  function boardWeek(group) {
+    const [y, m, d] = String(group.startDate || '').split('-').map(Number);
+    const start = new Date(y || 2026, (m || 1) - 1, d || 1);
     const now = new Date(); now.setHours(0, 0, 0, 0);
     const days = Math.floor((now - start) / 86400000);
-    if (!(days >= 0)) return 1;
-    return Math.min(WEEK_COUNT, Math.floor(days / Math.max(1, group.weekDays || 7)) + 1);
+    return days >= 0 ? Math.floor(days / 7) + 1 : 1;
   }
-  // 과제는 주차 순서대로 푼다. 밀린 학생에게는 아직 끝내지 않은 가장 앞 주가 먼저 나온다. 이번 주 과제까지 끝내야 도전이 열린다 (6장)
-  function weekInfo(group, prog) {
-    const cur = currentWeek(group);
-    const doneCount = w => group.weeks[w - 1].filter(id => prog.got.has(id)).length;
+  // 과정은 순서대로: 앞 단계 메뉴를 모두 완성하면 다음 단계가 열린다. 1단계를 끝내면 도전 모드가 열린다.
+  function courseInfo(prog) {
+    const doneCount = n => COURSE[n - 1].ids.filter(id => prog.got.has(id)).length;
+    const total = n => COURSE[n - 1].ids.length;
     let assign = null;
-    for (let w = 1; w <= cur; w++) if (doneCount(w) < group.weeks[w - 1].length) { assign = w; break; }
-    return { cur, assign, doneCount, challengeOpen: assign === null };
+    for (let n = 1; n <= COURSE.length; n++) if (doneCount(n) < total(n)) { assign = n; break; }
+    const open = assign || COURSE.length; // 열린 가장 뒤 단계
+    return { assign, open, doneCount, total, allDone: assign === null, challengeOpen: doneCount(1) >= total(1) };
   }
 
   /* ---------- 시작: 로그인 · 처음 가입하기 (2026-12-28 운영자 발급 방식) ---------- */
@@ -145,8 +145,8 @@
           </div>
           ${tab === 'login' ? `
           <form id="f">
-            <p class="small">학생 아이디와 내가 정한 비밀번호로 들어와요.</p>
-            <label>학생 아이디 <input name="uid" required maxlength="20" autocomplete="username" autocapitalize="none" placeholder="${demo ? '시연용: demo01' : '예: t1_01'}"></label>
+            <p class="small">크루 아이디와 내가 정한 비밀번호로 들어와요.</p>
+            <label>크루 아이디 <input name="uid" required maxlength="20" autocomplete="username" autocapitalize="none" placeholder="${demo ? '시연용: demo01' : '예: t1_01'}"></label>
             <label>비밀번호 <input name="pw" type="password" required autocomplete="current-password"></label>
             <p class="err" id="err"></p>
             <div class="row">
@@ -155,17 +155,17 @@
             </div>
           </form>` : `
           <form id="f">
-            <p class="small">선생님께 받은 <b>그룹 키</b>와 <b>학생 아이디</b>로 처음 한 번만 가입해요. 비밀번호와 친구들에게 보일 <b>닉네임</b>을 정해 주세요. 진짜 이름은 적지 않아요.</p>
-            <label>그룹 키 <input name="key" required maxlength="12" autocomplete="off" autocapitalize="characters" placeholder="${demo ? '시연용: DEMO24' : '예: TEST01'}"></label>
-            <label>학생 아이디 <input name="uid" required maxlength="20" autocomplete="username" autocapitalize="none" placeholder="${demo ? '시연용: demo02' : '예: t1_01'}"></label>
+            <p class="small">매니저에게 받은 <b>매장 코드</b>와 <b>크루 아이디</b>로 처음 한 번만 가입해요. 비밀번호와 동료들에게 보일 <b>닉네임</b>을 정해 주세요. 실명은 적지 않아요.</p>
+            <label>매장 코드 <input name="key" required maxlength="12" autocomplete="off" autocapitalize="characters" placeholder="${demo ? '시연용: DEMO24' : '예: TEST01'}"></label>
+            <label>크루 아이디 <input name="uid" required maxlength="20" autocomplete="username" autocapitalize="none" placeholder="${demo ? '시연용: demo02' : '예: t1_01'}"></label>
             <label>비밀번호 (6자 이상) <input name="pw" type="password" required minlength="6" autocomplete="new-password"></label>
             <label>비밀번호 한 번 더 <input name="pw2" type="password" required minlength="6" autocomplete="new-password"></label>
-            <label>닉네임 <input name="nick" required maxlength="12" autocomplete="off" placeholder="예: 별빛탐정"></label>
+            <label>닉네임 <input name="nick" required maxlength="12" autocomplete="off" placeholder="예: 라떼장인"></label>
             <p class="err" id="err"></p>
             <div class="row"><button class="btn primary">가입하고 들어가기</button></div>
           </form>`}
         </div>
-        <p class="small muted">아이디가 없으면 선생님께 물어보세요. 로그인한 뒤에 배움 모드와 도전 모드 중 하나를 골라요.</p>
+        <p class="small muted">아이디가 없으면 매니저에게 물어보세요. 로그인한 뒤에 배움 모드와 도전 모드 중 하나를 골라요.</p>
       </section>`;
     app.querySelectorAll('[data-etab]').forEach(b => b.onclick = () => showStart(b.dataset.etab));
     const err = m => { app.querySelector('#err').textContent = m; };
@@ -195,7 +195,7 @@
   /* ---------- 개인 설정: 닉네임 바꾸기 · 로그아웃 ---------- */
   function showSettings() {
     modal(`<h3>⚙️ 개인 설정</h3>
-      <p class="small muted">학생 아이디: <b>${esc(S.player.userId || '')}</b> · 그룹 ${esc(S.player.groupKey)}</p>
+      <p class="small muted">크루 아이디: <b>${esc(S.player.userId || '')}</b> · 매장 ${esc(S.player.groupKey)}</p>
       <label>닉네임 <input id="nick" maxlength="12" value="${esc(S.player.nickname)}"></label>
       <p class="err" id="nerr"></p>
       <div class="row"><button class="btn ghost" id="logout">로그아웃</button><button class="btn ghost" data-close>닫기</button><button class="btn primary" id="save">닉네임 저장</button></div>`, m => {
@@ -215,79 +215,66 @@
     app.innerHTML = '<section class="home"><p class="muted">불러오는 중…</p></section>';
     S.group = await window.Store.getGroup(S.player.groupKey);
     const prog = await loadProgress();
-    const wi = weekInfo(S.group, prog);
-    const learnWeek = wi.assign || wi.cur;
-    const next = LEVEL_AT[prog.level];
+    const ci = courseInfo(prog);
+    const learnN = ci.assign || COURSE.length;
     app.innerHTML = `
       <section class="home">
-        <div class="shelf-head wood"><h2>☕ 어서 오세요, ${esc(S.player.nickname)} 탐정님</h2><span>${wi.cur}주 차 · ${esc(WEEK_TITLE[wi.cur - 1])} · 레벨 ${prog.level}${next != null ? ` (다음 레벨까지 ${next - prog.got.size}잔)` : ''}</span></div>
+        <div class="shelf-head wood"><h2>☕ 어서 오세요, ${esc(S.player.nickname)} 크루님</h2><span>${ci.allDone ? '6단계 과정 완료' : `${ci.assign}단계 · ${esc(COURSE[ci.assign - 1].title)}`} · 모은 메뉴 ${prog.got.size} / ${PROBLEMS.length}</span></div>
         <div class="mode-cards">
           <button class="mode-card paper tilt-l" data-mode="learn">
             <span class="pin"></span>
             <span class="mode-icon">🌱</span>
             <strong>배움 모드</strong>
-            <span class="mode-who">${learnWeek}주 차 과제 ${wi.doneCount(learnWeek)} / ${S.group.weeks[learnWeek - 1].length}</span>
-            <span class="mode-desc">${wi.assign ? (wi.assign < wi.cur ? `아직 끝내지 않은 ${wi.assign}주 차 과제부터 이어서 풀어요.` : '이번 주 과제를 풀어요.') : '이번 주 과제를 모두 끝냈어요! 다시 풀어 볼 수도 있어요.'}<br>시간 제한 없이, 힌트를 보며 끝까지 추리해요.</span>
+            <span class="mode-who">${learnN}단계 · ${esc(COURSE[learnN - 1].title)} ${ci.doneCount(learnN)} / ${ci.total(learnN)}</span>
+            <span class="mode-desc">${ci.allDone ? '모든 단계를 마쳤어요! 아래에서 다시 배울 단계를 고를 수 있어요.' : `${esc(COURSE[learnN - 1].title)} 메뉴를 하나씩 배워요.`}<br>시간 제한 없이, 힌트를 보며 끝까지 추리해요.</span>
           </button>
-          <button class="mode-card paper tilt-r ${wi.challengeOpen ? '' : 'locked'}" data-mode="challenge" ${wi.challengeOpen ? '' : 'aria-disabled="true"'}>
+          <button class="mode-card paper tilt-r ${ci.challengeOpen ? '' : 'locked'}" data-mode="challenge" ${ci.challengeOpen ? '' : 'aria-disabled="true"'}>
             <span class="pin"></span>
-            <span class="mode-icon">${wi.challengeOpen ? '🔍' : '🔒'}</span>
+            <span class="mode-icon">${ci.challengeOpen ? '🔍' : '🔒'}</span>
             <strong>도전 모드</strong>
-            <span class="mode-who">${wi.challengeOpen ? '3분 사건 해결 · 그룹 순위' : `${wi.cur}주 차 배움 과제를 끝내면 열려요`}</span>
-            <span class="mode-desc">3분 동안 사건을 최대한 정확하게 풀어 점수를 모아요.<br>힌트 없음 · 이번 주 레어 음료가 숨어 있어요 🌟</span>
+            <span class="mode-who">${ci.challengeOpen ? '3분 사건 해결 · 매장 순위' : '1단계를 마치면 열려요'}</span>
+            <span class="mode-desc">지금까지 배운 메뉴로 3분 동안 최대한 정확하게 만들어 점수를 모아요.<br>힌트 없음 · 레어 메뉴가 숨어 있어요 🌟</span>
           </button>
         </div>
-        <div class="week-strip">${S.group.weeks.map((ids, i) => {
-          const w = i + 1, d = wi.doneCount(w);
-          return `<div class="week-chip ${w === wi.cur ? 'cur' : ''} ${d === ids.length ? 'done' : ''} ${w > wi.cur ? 'future' : ''}"><b>${w}주</b><span>${esc(WEEK_TITLE[i])}</span><i>${w > wi.cur ? '🔒' : `${d}/${ids.length}`}</i></div>`;
+        <div class="week-strip">${COURSE.map((c, i) => {
+          const n = i + 1, d = ci.doneCount(n), locked = n > ci.open;
+          return `<button class="week-chip ${n === ci.assign ? 'cur' : ''} ${d === c.ids.length ? 'done' : ''} ${locked ? 'future' : ''}" data-course="${n}" ${locked ? 'disabled' : ''}><b>${n}단계</b><span>${esc(c.title)}</span><i>${locked ? '🔒' : `${d}/${c.ids.length}`}</i></button>`;
         }).join('')}</div>
         <div class="row"><button class="btn ghost" id="out">로그아웃</button></div>
       </section>`;
     app.querySelector('#out').onclick = async () => { await window.Store.logout(); showStart(); };
+    app.querySelectorAll('[data-course]').forEach(b => b.addEventListener('click', () => startLearn(prog, +b.dataset.course)));
     app.querySelectorAll('[data-mode]').forEach(b => b.addEventListener('click', () => {
-      if (b.dataset.mode === 'learn') return startLearn(prog, wi);
-      if (!wi.challengeOpen) return toast(`${wi.assign}주 차 배움 과제를 먼저 끝내면 도전 모드가 열려요.`);
-      startChallenge(prog, wi);
+      if (b.dataset.mode === 'learn') return startLearn(prog, learnN);
+      if (!ci.challengeOpen) return toast('1단계 기본 커피를 모두 마치면 도전 모드가 열려요.');
+      startChallenge(prog, ci);
     }));
   }
 
-  /* ---------- 작업대 재료 후보 (L4·P4) ---------- */
-  // 레벨별 개수(8·12·16·20), 열린 재료 안에서. 정답 재료 + 비슷한 재료(헷갈리는 짝 → 같은 묶음 → 무작위).
-  // 열린 단계 = max(개인 레벨, 음료 단계): 선생님이 주차표를 바꿔도 정답 재료·도구가 늘 작업대에 있게 한다.
-  function buildShelf(problem, open) {
-    const all = INGREDIENT_GROUPS.flatMap(g => g.items.map(i => i.id)).filter(k => ITEMS[k].stage <= open);
-    const size = LEVEL_SHELF[open - 1];
-    const need = problem.answer.map(a => a.k).filter(k => ITEMS[k].type === 'ing');
-    const groupOf = k => INGREDIENT_GROUPS.findIndex(g => g.items.some(i => i.id === k));
-    const needGroups = new Set(need.map(groupOf));
-    const rank = all.filter(k => !need.includes(k)).map(k => ({
-      k,
-      v: (need.some(n => (CONFUSE[n] || []).includes(k)) ? 3 : 0) + (needGroups.has(groupOf(k)) ? 1 : 0) + Math.random() * 0.9,
-    })).sort((a, b) => b.v - a.v);
-    return new Set([...need, ...rank.slice(0, Math.max(0, size - need.length)).map(r => r.k)]);
-  }
-  function newPlay(problem, level) {
-    const open = Math.max(level, problem.stage || 1);
+  /* ---------- 작업대 재료 (2026-12-28) ---------- */
+  // 실제 매장처럼 재료 28개를 늘 모두 놓는다 (레벨별 후보 수와 단계별 열림을 없앰)
+  const ALL_INGREDIENTS = INGREDIENT_GROUPS.flatMap(g => g.items.map(i => i.id));
+  const copyStep = s => (s.sub ? { k: s.k, sub: s.sub.slice() } : { k: s.k });
+  function newPlay(problem) {
     return {
-      problem, open, shelf: buildShelf(problem, open), steps: [], found: [], hintLog: [], usedPlace: false, usedQuestion: false,
+      problem, shelf: new Set(ALL_INGREDIENTS), steps: [], shot: [], target: 'cup', found: [], hintLog: [], usedPlace: false, usedQuestion: false,
       attempts: [], wrongAttempts: 0, startedAt: Date.now(), tab: 'ing',
     };
   }
 
-  /* ---------- 배움 모드: 주차표 과제 (M3·6장) ---------- */
-  function startLearn(prog, wi) {
+  /* ---------- 배움 모드: 한 단계 = 그 분야 메뉴 전부, 쉬운 것부터 ---------- */
+  function startLearn(prog, n) {
     S.mode = 'learn';
-    const w = wi.assign || wi.cur;
-    const ids = S.group.weeks[w - 1];
+    const ids = COURSE[n - 1].ids;
     let todo = ids.filter(id => !prog.got.has(id));
     const replay = !todo.length;
     if (replay) todo = ids.slice();
     const problems = todo.map(byId).filter(Boolean).sort((a, b) => a.rating - b.rating);
-    S.round = { week: w, total: ids.length, doneBefore: ids.length - (replay ? ids.length : todo.length), replay, problems, idx: 0, results: [], level: prog.level, startCount: prog.got.size };
+    S.round = { week: n, total: ids.length, doneBefore: ids.length - (replay ? ids.length : todo.length), replay, problems, idx: 0, results: [], startCount: prog.got.size };
     startProblem();
   }
   function startProblem() {
-    S.play = newPlay(S.round.problems[S.round.idx], S.round.level);
+    S.play = newPlay(S.round.problems[S.round.idx]);
     renderPlay();
   }
 
@@ -310,8 +297,8 @@
       <li class="step" data-step="${i}">
         <div class="step-top">
           <span class="step-no">${i + 1}</span>
-          <span class="step-ico">${icon(s.k)}</span>
-          <span class="step-name ${ITEMS[s.k].type}">${esc(ITEMS[s.k].name)}</span>
+          <span class="step-ico">${s.k === 'shot' ? window.MixSVG.shotIcon(s.sub) : icon(s.k)}</span>
+          <span class="step-name ${s.k === 'shot' ? 'ing shot' : ITEMS[s.k].type}">${esc(stepName(s))}</span>
           <span class="step-tools">
             <button class="icon" data-act="up" title="앞으로" ${i === 0 ? 'disabled' : ''}>◀</button>
             <button class="icon" data-act="down" title="뒤로" ${i === P.steps.length - 1 ? 'disabled' : ''}>▶</button>
@@ -320,26 +307,35 @@
         </div>
       </li>`).join('') : `<li class="muted small empty-recipe">${c.recipeEmpty}</li>`;
 
-    const inRecipe = k => P.steps.some(s => s.k === k);
-    const tile = it => `<button class="tile${inRecipe(it.id) ? ' on' : ''}${ITEMS[it.id].type === 'act' ? ' tool' : ''}" data-add="${it.id}" title="${esc(it.name)}">${icon(it.id)}<span>${esc(it.name)}</span></button>`;
+    const inRecipe = k => P.steps.some(s => s.k === k || (s.sub || []).includes(k));
+    const toShot = P.target === 'shot';
+    const tile = it => {
+      const act = ITEMS[it.id].type === 'act';
+      const cls = (P.shot.includes(it.id) ? ' in-shot' : (inRecipe(it.id) ? ' on' : '')) + (act ? ' tool' : '');
+      return `<button class="tile${cls}" data-add="${it.id}" title="${esc(it.name)}" ${toShot && act ? 'disabled' : ''}>${icon(it.id)}<span>${esc(it.name)}</span></button>`;
+    };
+    // 샷잔 (2026-12-28): 담을 곳을 '샷잔'으로 바꾸면 재료가 샷잔에 모이고, '샷잔 붓기'로 큰 잔에 한 번에 붓는다
+    const targetBar = `<div class="target-bar"><span>담을 곳</span>
+        <button class="tgt${toShot ? '' : ' on'}" data-target="cup">🥛 큰 잔</button>
+        <button class="tgt${toShot ? ' on' : ''}" data-target="shot">🥃 샷잔</button></div>`;
     const palette = P.tab === 'ing'
-      ? INGREDIENT_GROUPS.map(g => {
+      ? targetBar + INGREDIENT_GROUPS.map(g => {
           const items = g.items.filter(it => P.shelf.has(it.id));
           return items.length ? `<div class="tile-group"><span class="tile-title">${g.name}</span><div class="tile-row">${items.map(tile).join('')}</div></div>` : '';
         }).join('')
-      : `<div class="tile-group"><span class="tile-title">조리 도구를 눌러 동작을 더해요</span><div class="tile-row">${ACTIONS.filter(a => ITEMS[a.id].stage <= P.open).map(tile).join('')}</div></div>`;
+      : `<div class="tile-group"><span class="tile-title">조리 도구를 눌러 동작을 더해요</span><div class="tile-row">${ACTIONS.map(tile).join('')}</div></div>`;
 
     const clueTotal = Object.keys(pr.clues).length;
     const rq = pr.request;
     const requestHTML = rq ? (learn
-      ? `<div class="request memo"><span class="rq-who">🙋 손님 ${esc(rq.lw)}</span><p>“${esc(rq.l)}”</p></div>`
+      ? `<div class="request memo"><span class="rq-who">🙋 ${esc(rq.lw)}</span><p>“${esc(rq.l)}”</p></div>`
       : `<div class="request memo case ${pr.rare ? 'rare' : ''}"><span class="rq-who">📁 의뢰인 · ${esc(rq.cw)}</span><p>${esc(rq.c)}</p></div>`) : '';
 
     const head = learn
       ? `<span>🌱 ${c.modeName}</span>
-          <strong>${S.round.week}주 차 과제 · 오늘의 음료</strong>
+          <strong>${S.round.week}단계 · ${esc(COURSE[S.round.week - 1].title)}</strong>
           <span class="tag rating" title="어려움 rating ${pr.rating}">${ratingLabel(pr.rating)}</span>
-          <span class="progress">${S.round.replay ? '다시 풀기' : `과제 ${S.round.doneBefore + S.round.results.length} / ${S.round.total} 완료`}</span>
+          <span class="progress">${S.round.replay ? '다시 풀기' : `${S.round.doneBefore + S.round.results.length} / ${S.round.total} 완성`}</span>
           <span class="timer calm">시간 제한 없음</span>`
       : `<span>🔍 ${c.modeName}</span>
           <strong>사건 파일 #${S.run.cups.length + 1}${pr.rare ? ' 🌟' : ''}</strong>
@@ -368,8 +364,13 @@
               <div class="wb-wall">
                 <span class="wb-sign">☕ 나만의 작업대</span>
                 <span class="wb-lamp"></span>
-                <button class="wb-reset" id="reset" ${P.steps.length ? '' : 'disabled'} title="넣은 재료와 동작을 모두 비워요">🧽 잔 비우기</button>
-                <div class="mix-stage">${window.MixSVG.render(P.steps, ITEMS, { animate: P.animate, formal: !learn })}</div>
+                <button class="wb-reset" id="reset" ${P.steps.length || P.shot.length ? '' : 'disabled'} title="넣은 재료와 동작을 모두 비워요">🧽 잔 비우기</button>
+                <div class="mix-stage">${window.MixSVG.render(P.steps, ITEMS, { animate: P.animate, formal: !learn, cup: pr.cup })}</div>
+                <div class="shot-station${toShot ? ' active' : ''}${P.shot.length ? ' filled' : ''}">
+                  <button class="shot-glass" data-target="shot" title="샷잔에 담기">${window.MixSVG.shotSVG(P.shot)}</button>
+                  <span class="shot-label">${P.shot.length ? esc(P.shot.map(k => ITEMS[k].name).join(' + ')) : '샷잔'}</span>
+                  <button class="shot-pour" id="pourShot" ${P.shot.length ? '' : 'disabled'}>샷잔 붓기</button>
+                </div>
               </div>
               <div class="wb-counter"><p class="mix-caption${P.animate ? ' fresh' : ''}">${esc(window.MixSVG.simulate(P.steps, ITEMS, !learn).caption || '아래 재료를 눌러 잔을 채워 보세요')}</p></div>
               <div class="wb-scroll">
@@ -437,8 +438,22 @@
       setTimeout(() => m.remove(), 900);
     }));
     app.querySelectorAll('[data-tab]').forEach(el => el.addEventListener('click', () => { P.tab = el.dataset.tab; renderPlay(); }));
+    app.querySelectorAll('[data-target]').forEach(el => el.addEventListener('click', () => {
+      P.target = el.dataset.target; if (P.target === 'shot') P.tab = 'ing'; renderPlay();
+    }));
+    const pour = app.querySelector('#pourShot');
+    if (pour) pour.addEventListener('click', () => {
+      if (!P.shot.length) return;
+      P.steps.push({ k: 'shot', sub: P.shot.slice() }); P.shot = []; P.target = 'cup'; P.animate = true;
+      renderPlay();
+    });
     app.querySelectorAll('[data-add]').forEach(el => el.addEventListener('click', () => {
       const k = el.dataset.add;
+      if (P.target === 'shot' && ITEMS[k].type === 'ing') {
+        const si = P.shot.indexOf(k);
+        if (si >= 0) P.shot.splice(si, 1); else P.shot.push(k);
+        renderPlay(); return;
+      }
       const i = P.steps.findIndex(s => s.k === k);
       if (i >= 0) P.steps.splice(i, 1);
       else { P.steps.push({ k }); P.animate = true; }
@@ -455,18 +470,21 @@
       renderPlay();
     }));
     app.querySelector('#reset').addEventListener('click', () => {
-      if (!P.steps.length) return;
-      modal(`<h3>🧽 잔을 비울까요?</h3><p>넣은 재료와 동작 ${P.steps.length}개가 모두 지워져요. 찾은 단서 카드는 그대로 남아요.</p>
+      if (!P.steps.length && !P.shot.length) return;
+      modal(`<h3>🧽 잔을 비울까요?</h3><p>넣은 재료와 동작 ${P.steps.length}개${P.shot.length ? '와 샷잔' : ''}이 모두 지워져요. 찾은 단서 카드는 그대로 남아요.</p>
         <div class="row"><button class="btn ghost" data-close>그대로 두기</button><button class="btn primary" id="doReset">비우기</button></div>`, m => {
         m.querySelector('#doReset').addEventListener('click', () => {
-          P.steps = [];
+          P.steps = []; P.shot = []; P.target = 'cup';
           closeModal(); renderPlay(); toast('잔을 비웠어요. 처음부터 다시 만들어 보세요.');
         });
       });
     });
     const h = app.querySelector('#hint');
     if (h) h.addEventListener('click', useHint);
-    app.querySelector('#submit').addEventListener('click', () => (S.mode === 'learn' ? submitLearn() : submitCup()));
+    app.querySelector('#submit').addEventListener('click', () => {
+      if (P.shot.length) { toast('샷잔에 담은 것을 아직 큰 잔에 붓지 않았어요. "샷잔 붓기"를 눌러 주세요.'); return; }
+      return S.mode === 'learn' ? submitLearn() : submitCup();
+    });
   }
 
   /* ---------- 힌트 (배움 모드만, T10·3장): 1번째 못 찾은 단서 위치, 2번째 생각할 방향 질문 ---------- */
@@ -497,7 +515,7 @@
 
   function compareHTML(steps, problem, formal) {
     return `<div class="compare">
-        <figure><div class="cmp-glass">${window.MixSVG.render(steps, ITEMS, { formal })}</div><figcaption>내가 만든 잔</figcaption></figure>
+        <figure><div class="cmp-glass">${window.MixSVG.render(steps, ITEMS, { formal, cup: problem.cup })}</div><figcaption>내가 만든 잔</figcaption></figure>
         <span class="cmp-vs">↔</span>
         <figure><div class="cmp-glass">${window.DrinkSVG.render(problem, { interactive: false })}</div><figcaption>${formal ? '증거 사진' : '사진 속 음료'}</figcaption></figure>
       </div>`;
@@ -506,7 +524,7 @@
   /* ---------- 배움 모드 제출 (T5): 점수·맞음·틀림을 보여 주지 않는다. 틀린 항목은 기록에만 ---------- */
   function submitLearn() {
     const P = S.play;
-    const steps = P.steps.map(s => ({ k: s.k }));
+    const steps = P.steps.map(copyStep);
     const j = window.Judge.judge(P.problem, steps);
     P.attempts.push({ steps, wrongItems: window.Judge.wrongItems(j), at: Math.round((Date.now() - P.startedAt) / 1000) });
     if (j.solved) { finishLearnProblem(); return; }
@@ -522,7 +540,7 @@
       wrongAttempts: P.wrongAttempts, attemptsDetail: P.attempts.map(a => ({ wrongItems: a.wrongItems, at: a.at })),
       hintsUsed: P.hintLog.length, hintLog: P.hintLog,
       foundClues: P.found.map(f => ({ id: f.id, text: pr.clues[f.id], at: f.at })),
-      finalSteps: P.steps.map(s => ({ k: s.k, name: ITEMS[s.k].name })),
+      finalSteps: P.steps.map(s => Object.assign(copyStep(s), { name: stepName(s) })),
       durationSec: Math.round((Date.now() - P.startedAt) / 1000),
       reflection: '', aiFeedback: '', aiSource: '',
       allClues: P.found.length === Object.keys(pr.clues).length,
@@ -535,9 +553,7 @@
       <section class="result">
         <div class="paper result-card">
           <div class="celebrate">
-            ${rq ? `<div class="reaction memo"><span class="rq-who">🙋 손님 ${esc(rq.lw)}</span><p>“${esc(c.reactions[Math.floor(Math.random() * c.reactions.length)])}”</p></div>` : ''}
-            <div class="fly-card paper"><div class="drink-box tiny">${window.DrinkSVG.render(pr, { interactive: false })}</div>
-              ${rec.allClues ? '<span class="mag-stamp" title="단서를 모두 찾고 완성했어요">🔍</span>' : ''}<span>📒 레시피 수첩에 꽂혔어요</span></div>
+            ${rq ? `<div class="reaction memo"><span class="rq-who">🙋 ${esc(rq.lw)}</span><p>“${esc(c.reactions[Math.floor(Math.random() * c.reactions.length)])}”</p></div>` : ''}
           </div>
           ${rec.allClues ? '<p class="stamp-note">🔍 단서를 모두 찾아내 돋보기 도장을 받았어요!</p>' : `<p class="small muted">단서 ${rec.foundClues.length} / ${Object.keys(pr.clues).length} — 단서를 모두 찾고 완성하면 돋보기 도장을 받아요.</p>`}
           <div class="result-top">
@@ -552,6 +568,7 @@
         </div>
       </section>`;
 
+    stowCards([{ pr, rare: false, stamp: rec.allClues }]);
     const fb = await window.AIFeedback.get('learn', pr, P.steps, P.found, true, P.wrongAttempts);
     rec.aiFeedback = fb.text; rec.aiSource = fb.source;
     const aiEl = document.getElementById('ai');
@@ -586,29 +603,21 @@
     </div>`;
   }
 
-  /* ---------- 배움 모드 요약 + 레벨업 (L5) ---------- */
+  /* ---------- 배움 모드 요약: 단계를 마치면 다음 단계가 열린다 ---------- */
   async function showLearnSummary() {
     renderNav();
     const prog = await loadProgress();
-    const wi = weekInfo(S.group, prog);
-    const before = S.round.level, after = prog.level;
-    const next = LEVEL_AT[after];
-    const newItems = after > before ? Object.keys(ITEM_CARD).filter(k => ITEMS[k].stage > before && ITEMS[k].stage <= after) : [];
-    const levelUp = newItems.length ? `
-        <div class="levelup memo">
-          <p class="lv-title">🎉 레벨 ${after}${josa(after, '이', '가')} 되었어요!</p>
-          <p class="small">새 재료와 조리 도구가 작업대에 열렸어요. 생김새와 맛을 잘 기억해 두세요.</p>
-          <div class="item-cards">${newItems.map(itemCard).join('')}</div>
-        </div>` : '';
-    const w = S.round.week;
-    const weekDone = wi.doneCount(w) === S.group.weeks[w - 1].length;
+    const ci = courseInfo(prog);
+    const n = S.round.week, title = COURSE[n - 1].title;
+    const done = ci.doneCount(n) === ci.total(n);
+    const nextOpened = done && !S.round.replay && n < COURSE.length;
     app.innerHTML = `
       <section class="summary paper">
-        <h2>🌱 ${w}주 차 과제 ${weekDone ? '완료!' : '진행 중'}</h2>
-        ${levelUp}
-        <p>${weekDone ? `${w}주 차 과제 다섯 잔을 모두 완성했어요. 어떤 단서가 가장 기억에 남나요?` : `${w}주 차 과제 ${wi.doneCount(w)} / ${S.group.weeks[w - 1].length}잔을 완성했어요.`}</p>
-        ${wi.challengeOpen && weekDone && !S.round.replay ? '<p class="note">🔓 이번 주 도전 모드가 열렸어요! 3분 동안 그룹 친구들과 겨뤄 보세요.</p>' : ''}
-        <p class="lv-line">📒 레벨 <b>${after}</b> · 모은 음료 ${prog.got.size}잔${next != null ? ` · 다음 레벨까지 ${next - prog.got.size}잔` : ' · 최고 레벨'}</p>
+        <h2>🌱 ${n}단계 · ${esc(title)} ${done ? '완료!' : '진행 중'}</h2>
+        <p>${done ? `${esc(title)} 메뉴 ${ci.total(n)}잔을 모두 완성했어요. 어떤 단서가 가장 기억에 남나요?` : `${esc(title)} 메뉴 ${ci.doneCount(n)} / ${ci.total(n)}잔을 완성했어요.`}</p>
+        ${nextOpened ? `<p class="note">🔓 ${n + 1}단계 「${esc(COURSE[n].title)}」가 열렸어요!</p>` : ''}
+        ${n === 1 && done && !S.round.replay ? '<p class="note">🔓 도전 모드가 열렸어요! 3분 동안 매장 동료들과 겨뤄 보세요.</p>' : ''}
+        <p class="lv-line">📒 모은 메뉴 ${prog.got.size} / ${PROBLEMS.length}</p>
         <ul class="sum-list">${S.round.results.map((r, i) => `
           <li><span class="tag rating">${ratingLabel(r.rating)}</span> ${i + 1}. ${esc(r.drinkName)}
             <span class="muted small">단서 ${r.foundClues.length}개 찾음</span></li>`).join('')}</ul>
@@ -623,25 +632,29 @@
 
   function itemCard(k) {
     return `<div class="item-card paper"><span class="ic-ico">${window.Icons.get(k)}</span><b>${esc(ITEMS[k].name)}</b>
-      <span class="ic-kind">${ITEMS[k].type === 'act' ? '조리 도구' : '재료'} · ${ITEMS[k].stage}단계</span><p>${esc(ITEM_CARD[k])}</p></div>`;
+      <span class="ic-kind">${ITEMS[k].type === 'act' ? '조리 도구' : '재료'}</span><p>${esc(ITEM_CARD[k])}</p></div>`;
   }
 
   /* ---------- 도전 모드: 3분 경쟁 (M4·M7·M8·M10·M11·3장·9장) ---------- */
-  // 그룹의 이번 주 단계 음료에서, rating 낮은 것부터 점점 어렵게. 이번 주 레어가 약 다섯 잔에 한 잔꼴로 끼어든다.
-  function startChallenge(prog, wi) {
+  // 지금까지 끝낸 단계의 메뉴에서, rating 낮은 것부터 점점 어렵게. 레어 다섯 개 중 하나가 약 다섯 잔에 한 잔꼴로 끼어든다 (2026-12-28)
+  function startChallenge(prog, ci) {
     S.mode = 'challenge';
-    const stage = WEEK_STAGE[wi.cur - 1];
-    const pool = PROBLEMS.filter(p => p.stage <= stage);
+    const doneCourses = COURSE.filter((c, i) => ci.doneCount(i + 1) >= c.ids.length);
+    const ids = new Set(doneCourses.flatMap(c => c.ids));
+    const pool = PROBLEMS.filter(p => ids.has(p.id));
     const queue = [];
     [1, 2, 3, 4].forEach(r => queue.push(...shuffle(pool.filter(p => p.rating === r))));
-    const rare = RARES.find(p => p.id === S.group.rares[wi.cur - 1]);
-    S.run = { week: wi.cur, stage, queue, qi: 0, rare: rare && rare.stage <= Math.max(stage, prog.level) ? rare : null, rareShown: false, left: CHALLENGE_SEC, cups: [], level: prog.level, gotBefore: new Set(prog.got), rareBefore: new Set(prog.rareGot), timer: null };
-    modal(`<h3>🔍 ${wi.cur}주 차 도전</h3>
+    // 아직 모으지 않은 레어를 먼저 고른다
+    const fresh = RARES.filter(p => !prog.rareGot.has(p.id));
+    const rare = shuffle(fresh.length ? fresh : RARES)[0] || null;
+    S.run = { week: boardWeek(S.group), queue, qi: 0, rare, rareShown: false, left: CHALLENGE_SEC, cups: [], gotBefore: new Set(prog.got), rareBefore: new Set(prog.rareGot), timer: null };
+    modal(`<h3>🔍 3분 도전</h3>
       <ul class="rules">
+        <li>📋 지금까지 마친 단계(${doneCourses.map(c => esc(c.title)).join(' · ')})의 메뉴가 나와요.</li>
         <li>⏱ 제한 시간 <b>3분</b>. 시간 안에 사건(음료)을 몇 잔이든 풀 수 있어요.</li>
         <li>📝 한 잔에 <b>한 번</b>만 제출하고, 바로 다음 사건으로 넘어가요. 채점은 3분이 끝난 뒤에 한 번에 보여 줘요.</li>
         <li>🎯 점수는 얼마나 정확한지로 매겨요. 대충 내면 50점이 안 돼 0점이 되니 단서를 꼼꼼히 찾아요.</li>
-        <li>⭐ 어려운 사건일수록 점수가 커지고(최대 2배), 🌟 이번 주 레어 음료는 2배예요.</li>
+        <li>⭐ 어려운 메뉴일수록 점수가 커지고(최대 2배), 🌟 레어 메뉴는 2배예요.</li>
         <li>💡 도전 모드에는 힌트가 없어요.</li>
       </ul>
       <div class="row"><button class="btn ghost" data-close>나중에</button><button class="btn primary" id="go">도전 시작!</button></div>`, m => {
@@ -657,7 +670,7 @@
       if (R.qi >= R.queue.length) R.qi = 0; // 다 돌면 처음부터 다시
       problem = R.queue[R.qi++];
     }
-    S.play = newPlay(problem, R.level);
+    S.play = newPlay(problem);
     renderPlay();
   }
   function startTimer() {
@@ -675,7 +688,7 @@
   // 한 잔에 한 번 제출: 채점 결과를 보여 주지 않고 바로 다음 사건으로 (M8·3장)
   function submitCup() {
     const P = S.play, R = S.run, pr = P.problem;
-    const steps = P.steps.map(s => ({ k: s.k }));
+    const steps = P.steps.map(copyStep);
     const sc = window.Judge.cupScore(pr, steps);
     const cup = { problem: pr, steps, found: P.found.slice(), base: sc.base, points: sc.points, mult: sc.mult, j: sc.j, correct: sc.correct, need: sc.need, extra: sc.extra,
       durationSec: Math.round((Date.now() - P.startedAt) / 1000) };
@@ -685,7 +698,7 @@
       solved: sc.j.solved, cupScore: sc.base, points: sc.points,
       attemptsDetail: [{ wrongItems: window.Judge.wrongItems(sc.j) }], wrongAttempts: sc.j.solved ? 0 : 1, hintsUsed: 0,
       foundClues: P.found.map(f => ({ id: f.id, text: pr.clues[f.id], at: f.at })),
-      finalSteps: P.steps.map(s => ({ k: s.k, name: ITEMS[s.k].name })),
+      finalSteps: P.steps.map(s => Object.assign(copyStep(s), { name: stepName(s) })),
       durationSec: cup.durationSec, allClues: P.found.length === Object.keys(pr.clues).length,
     };
     window.Store.saveRecord(S.player, rec).catch(e => toast('기록을 저장하지 못했어요: ' + e.message));
@@ -720,24 +733,24 @@
           <li class="${c.j.order.ok ? 'ok' : 'no'}"><span>${ok(c.j.order.ok)} 순서</span><span>${c.j.order.judgeable ? (c.j.order.ok ? '맞음' : '틀림') : '판단 불가 (맞은 항목이 부족)'}</span></li>
         </ul>
         <p class="cup-score">${scoreLine}${c.base >= 80 ? ' · 📒 수첩에 담김' : ''}</p>
-        <details><summary>🗂 이 사건의 추론 기록</summary>${recordHTML({ mode: 'challenge', foundClues: c.found.map(f => ({ text: c.problem.clues[f.id], at: f.at })), finalSteps: c.steps.map(s => ({ name: ITEMS[s.k].name })), durationSec: c.durationSec })}</details>
+        <details><summary>🗂 이 사건의 추론 기록</summary>${recordHTML({ mode: 'challenge', foundClues: c.found.map(f => ({ text: c.problem.clues[f.id], at: f.at })), finalSteps: c.steps.map(s => ({ name: stepName(s) })), durationSec: c.durationSec })}</details>
       </div>`;
     };
     const myIdx = rows.findIndex(r => r.uid === S.player.uid);
-    const boardHTML = !boardOn ? '<p class="muted small">이 그룹은 선생님이 순위표를 꺼 두었어요.</p>'
+    const boardHTML = !boardOn ? '<p class="muted small">이 매장은 매니저가 순위표를 꺼 두었어요.</p>'
       : `<ol class="board-list">${rows.slice(0, 5).map((r, i) => `<li class="${r.uid === S.player.uid ? 'me' : ''}"><span>${i + 1}위</span><b>${esc(r.nickname)}</b><span>${r.best}점</span></li>`).join('') || '<li class="muted small">아직 기록이 없어요.</li>'}</ol>
         ${myIdx >= 5 ? `<p class="small">내 순위: <b>${myIdx + 1}위</b> (${rows[myIdx].best}점)</p>` : ''}
-        <p class="small muted">${R.week}주 차 최고 점수로 매기고, 다음 주에 처음부터 다시 시작해요.</p>`;
+        <p class="small muted">이번 주 최고 점수로 매기고, 다음 주에 처음부터 다시 시작해요.</p>`;
 
     app.innerHTML = `
       <section class="summary paper run-result">
-        <h2>🔍 ${R.week}주 차 도전 결과</h2>
+        <h2>🔍 3분 도전 결과</h2>
         <p class="score big">이번 도전 점수 <b>${total}</b>점 <span class="muted small">(${R.cups.length}잔 제출)</span></p>
         ${newGot.length ? `<p class="note">📒 레시피 수첩에 새로 담긴 음료: ${newGot.map(esc).join(', ')}</p>` : ''}
-        ${newRare ? `<p class="note gold">🌟 이번 주 레어 음료 「${esc(newRare.problem.name)}」를 금테 카드로 모았어요!</p>` : ''}
+        ${newRare ? `<p class="note gold">🌟 레어 메뉴 「${esc(newRare.problem.name)}」를 금테 카드로 모았어요!</p>` : ''}
         <h3>📁 사건별 채점</h3>
         <div class="cups">${R.cups.map(cupHTML).join('') || '<p class="muted">제출한 사건이 없어요.</p>'}</div>
-        <h3>🏆 우리 그룹 순위 (${R.week}주 차)</h3>
+        <h3>🏆 우리 매장 이번 주 순위</h3>
         ${boardHTML}
         <div class="ai-box memo"><h3>💬 ${COPY.challenge.aiTitle}</h3><p id="ai">3분 동안의 추리를 읽어 보는 중입니다…</p></div>
         <div class="row">
@@ -748,11 +761,70 @@
       </section>`;
     app.querySelector('#home').onclick = () => { S.run = null; showHome(); };
     app.querySelector('#lib').onclick = () => { S.run = null; showLibrary(); };
-    app.querySelector('#again').onclick = async () => { S.run = null; const prog = await loadProgress(); startChallenge(prog, weekInfo(S.group, prog)); };
+    const stowList = [];
+    R.cups.forEach(c => {
+      const id = c.problem.id;
+      if (c.base < 80 || stowList.some(x => x.pr.id === id)) return;
+      if (c.problem.rare ? R.rareBefore.has(id) : R.gotBefore.has(id)) return;
+      stowList.push({ pr: c.problem, rare: !!c.problem.rare, stamp: c.found.length === Object.keys(c.problem.clues).length });
+    });
+    stowCards(stowList);
+    app.querySelector('#again').onclick = async () => { S.run = null; const prog = await loadProgress(); startChallenge(prog, courseInfo(prog)); };
     // AI 피드백은 맨 마지막에, 도전 전체를 보고 한 번만 (3장·5장)
     const fb = await window.AIFeedback.getRun(R.cups);
     const aiEl = document.getElementById('ai');
     if (aiEl) aiEl.innerHTML = `${esc(fb.text)}${fb.source === 'rule' ? '<span class="small muted"> (AI 연결 전 기본 피드백)</span>' : ''}`;
+  }
+
+  /* ---------- 카드 수납 연출 (2026-12-28): 카드가 나타났다가 상단 '레시피 수첩'으로 날아 들어간다 ----------
+   * 배움 모드는 완성할 때마다 한 장, 도전 모드는 3분이 끝난 뒤 새로 모은 카드를 한꺼번에. 화면을 누르면 바로 넘어간다. */
+  function stowCards(cards) {
+    if (!cards || !cards.length) return Promise.resolve();
+    S.justStowed = new Set(cards.map(c => c.pr.id));
+    const target = document.querySelector('#nav [data-go="library"]');
+    const reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const bump = () => { if (!target) return; target.dataset.plus = '+' + cards.length; target.classList.remove('stow-hit'); void target.offsetWidth; target.classList.add('stow-hit'); };
+    if (reduce) { bump(); return Promise.resolve(); }
+    return new Promise(resolve => {
+      const ov = document.createElement('div');
+      ov.className = 'stow';
+      ov.setAttribute('role', 'status');
+      ov.innerHTML = `
+        <p class="stow-title">${cards.length > 1 ? `새 카드 ${cards.length}장을 레시피 수첩에 담아요` : '레시피 수첩에 담아요'}</p>
+        <div class="stow-row">${cards.map((c, i) => `
+          <div class="stow-card ${c.rare ? 'rare' : ''}" style="--i:${i}">
+            <div class="stow-face">
+              <div class="drink-box tiny">${window.DrinkSVG.render(c.pr, { interactive: false })}</div>
+              <b>${esc(c.pr.name)}</b>
+              <span>${c.rare ? '레어 카드' : ratingLabel(c.pr.rating)}</span>
+              ${c.stamp ? '<i class="stow-stamp" title="단서를 모두 찾았어요">🔍</i>' : ''}
+            </div>
+          </div>`).join('')}</div>
+        <p class="stow-skip">화면을 누르면 바로 넘어가요</p>`;
+      document.body.appendChild(ov);
+      let done = false;
+      const finish = () => { if (done) return; done = true; ov.remove(); bump(); resolve(); };
+      ov.addEventListener('click', finish);
+      const hold = 1100 + Math.min(cards.length, 6) * 160;
+      setTimeout(() => {
+        if (done) return;
+        const tr = target ? target.getBoundingClientRect() : { left: innerWidth - 90, top: 8, width: 80, height: 30 };
+        const tx = tr.left + tr.width / 2, ty = tr.top + tr.height / 2;
+        ov.classList.add('flying');
+        const els = [...ov.querySelectorAll('.stow-card')];
+        els.forEach((el, i) => {
+          const r = el.getBoundingClientRect();
+          const dx = tx - (r.left + r.width / 2), dy = ty - (r.top + r.height / 2);
+          el.animate([
+            { transform: 'translate(0, 0) scale(1) rotate(0deg)', opacity: 1 },
+            { transform: `translate(${dx * 0.35}px, ${dy * 0.35 - 50}px) scale(.62) rotate(-6deg)`, opacity: 1, offset: 0.45 },
+            { transform: `translate(${dx}px, ${dy}px) scale(.06) rotate(-16deg)`, opacity: 0.15 },
+          ], { duration: 780, delay: i * 140, easing: 'cubic-bezier(.55, 0, .7, .2)', fill: 'forwards' });
+        });
+        setTimeout(bump, 650);
+        setTimeout(finish, 780 + (els.length - 1) * 140 + 200);
+      }, hold);
+    });
   }
 
   /* ---------- 레시피 수첩 (옛 이름: 라이브러리, T11 → M5·M10·5장) ---------- */
@@ -766,29 +838,31 @@
     const bestBy = {};
     recs.filter(isCollected).sort((a, b) => a.createdAt - b.createdAt).forEach(r => { bestBy[r.problemId] = r; });
     const stamped = new Set(recs.filter(r => isCollected(r) && r.allClues).map(r => r.problemId));
-    const level = prog.level, next = LEVEL_AT[level];
-    const openItems = Object.keys(ITEM_CARD).filter(k => ITEMS[k].stage <= level);
+    const just = S.justStowed || new Set(); S.justStowed = null;
+    const openItems = Object.keys(ITEM_CARD);
     const card = (p, i, gold) => {
       const r = bestBy[p.id];
       const state = r ? 'got' : (prog.met.has(p.id) ? 'met' : 'locked');
-      return `<button class="lib-card paper ${state} ${gold ? 'gold' : ''}" data-lib="${p.id}" style="--r:${((i * 29) % 5) - 2}deg" ${r ? '' : 'disabled'}>
+      return `<button class="lib-card paper ${state} ${gold ? 'gold' : ''} ${r && just.has(p.id) ? 'just' : ''}" data-lib="${p.id}" style="--r:${((i * 29) % 5) - 2}deg" ${r ? '' : 'disabled'}>
             <div class="drink-box tiny">${window.DrinkSVG.render(p, { interactive: false, silhouette: state === 'locked' })}</div>
             <strong>${r ? esc(p.name) : '???'}</strong>
-            <span class="tag rating">${gold ? `🌟 ${p.week}주 레어` : ratingLabel(p.rating)}</span>
+            <span class="tag rating">${gold ? '🌟 레어' : ratingLabel(p.rating)}</span>
             ${state === 'met' ? '<span class="met-note">만나 봤어요</span>' : ''}
+            ${r && just.has(p.id) ? '<span class="new-tag">NEW</span>' : ''}
+            ${gold && r ? '<i class="sparkle s1"></i><i class="sparkle s2"></i><i class="sparkle s3"></i>' : ''}
             ${stamped.has(p.id) ? '<span class="mag-stamp" title="단서를 모두 찾고 완성했어요">🔍</span>' : ''}
           </button>`;
     };
-    const cards = PROBLEMS.slice().sort((a, b) => a.stage - b.stage || a.rating - b.rating).map((p, i) => card(p, i, false)).join('');
+    const cards = COURSE.map((c, ci) => `<h3 class="ic-head">${ci + 1}단계 · ${esc(c.title)} <span class="muted small">${c.ids.filter(id => bestBy[id]).length} / ${c.ids.length}</span></h3><div class="shelf">${c.ids.map(byId).filter(Boolean).map((p, i) => card(p, i, false)).join('')}</div>`).join('');
     app.innerHTML = `
       <section class="library">
-        <div class="shelf-head wood"><h2>📒 레시피 수첩</h2><span>레벨 ${level} · 모은 음료 ${prog.got.size} / ${PROBLEMS.length}${next != null ? ` · 다음 레벨까지 ${next - prog.got.size}잔` : ''}</span></div>
-        <div class="shelf">${cards}</div>
+        <div class="shelf-head wood"><h2>📒 레시피 수첩</h2><span>모은 메뉴 ${prog.got.size} / ${PROBLEMS.length}</span></div>
+        ${cards}
         <p class="small muted">🔍 도장은 그 음료의 단서를 모두 찾고 완성했다는 표시예요. 흐린 카드는 도전 모드에서 만나 봤지만 아직 모으지 못한 음료예요(80점 이상이면 모여요). 모은 음료를 누르면 그 음료를 풀 때의 내 추론 과정을 다시 볼 수 있어요. 레시피 정답은 보여 주지 않아요.</p>
         <h3 class="ic-head">🌟 레어 음료 (금테 카드 · ${prog.rareGot.size} / ${RARES.length})</h3>
-        <p class="small muted">도전 모드에서만 나오는 이번 주 레어 음료예요. 레벨 계산에는 들어가지 않아요.</p>
+        <p class="small muted">도전 모드에서만 가끔 나오는 레어 메뉴예요. 과정 진도에는 들어가지 않아요.</p>
         <div class="shelf">${RARES.map((p, i) => card(p, i, true)).join('')}</div>
-        ${openItems.length ? `<h3 class="ic-head">🫙 열린 재료·조리 도구 카드</h3><div class="item-cards">${openItems.map(itemCard).join('')}</div>` : ''}
+        ${openItems.length ? `<h3 class="ic-head">🫙 재료·조리 도구 카드</h3><div class="item-cards">${openItems.map(itemCard).join('')}</div>` : ''}
         <div class="row"><button class="btn primary" id="home">🏠 모드 고르기</button></div>
       </section>`;
     app.querySelectorAll('[data-lib]').forEach(b => b.addEventListener('click', () => {
@@ -802,8 +876,8 @@
     app.querySelector('#home').onclick = showHome;
   }
 
-  /* 관리자(선생님) 화면은 별도 사이트 dashboard/ 로 옮겼다 (2026-12-28). 게임에는 학생 화면만 둔다. */
+  /* 매니저 화면은 별도 사이트 dashboard/ 에 있다 (2026-12-28). 게임에는 크루 화면만 둔다. */
 
-  // 새로고침해도 학생 로그인이 이어지게
+  // 새로고침해도 크루 로그인이 이어지게
   window.Store.resume().then(p => { if (p) { S.player = p; showHome(); } else showStart(); }).catch(() => showStart());
 })();
