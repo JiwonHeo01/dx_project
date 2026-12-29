@@ -135,4 +135,5 @@ STATUS: ALL_RESOLVED (2026-12-24) — M6은 임시 결정(사용자 재검토 �
 - [x] O7 | MINOR | 호칭 | status:RESOLVED | decision:선생님 → 매니저, 학생 → 크루, 그룹 키 → 매장 코드 | applied:js/app.js, js/store.js, dashboard/*, CLAUDE.md
 - [x] O8 | MINOR | 주문 문구 | status:RESOLVED | decision:44개 모두 실제 매장 주문 말투로(배움), 도전은 어른스러운 사건 의뢰 | applied:js/data.js(REQUESTS·RARE_REQUESTS)
 - [x] O9 | MINOR | 순위표 주기 | status:RESOLVED | decision:(기본값) 매장 시작일부터 7일 단위로 매주 초기화 — 따로 묻지 않고 정함, 바꾸려면 다시 연다 | applied:js/app.js(boardWeek), dashboard.js
-STATUS: ALL_RESOLVED (O1~O9). DB 열 이름(group_key, week 등)은 바꾸지 않았다. supabase/dummy-teacher1.sql은 옛 음료 이름이 남아 있다.
+- [x] O10 | CORE | 기본 기기 | status:RESOLVED | decision:"앱의 전체 비율을 태블릿 말고 웹으로 맞춰줘 / 게임할때 스크롤을 안내리고 싶어" (2026-12-29 사용자 지시) → 1600×880 기준으로 창에 맞춰 확대·축소, 게임 화면 스크롤 없음 | applied:CLAUDE.md, index.html, css/style.css, js/app.js
+STATUS: ALL_RESOLVED (O1~O10). DB 열 이름(group_key, week 등)은 바꾸지 않았다. supabase/dummy-teacher1.sql은 옛 음료 이름이 남아 있다.

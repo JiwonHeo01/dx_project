@@ -432,8 +432,9 @@
       const m = document.createElement('span');
       m.className = 'miss-mag';
       m.innerHTML = '🔍<i>여긴 특별한 게 없어요</i>';
-      m.style.left = `${e.clientX - box.left}px`;
-      m.style.top = `${e.clientY - box.top}px`;
+      const z = parseFloat(document.documentElement.style.zoom) || 1;  // 웹 기본: 화면 배율만큼 나눈다
+      m.style.left = `${(e.clientX - box.left) / z}px`;
+      m.style.top = `${(e.clientY - box.top) / z}px`;
       scene.appendChild(m);
       setTimeout(() => m.remove(), 900);
     }));
@@ -814,7 +815,8 @@
         const els = [...ov.querySelectorAll('.stow-card')];
         els.forEach((el, i) => {
           const r = el.getBoundingClientRect();
-          const dx = tx - (r.left + r.width / 2), dy = ty - (r.top + r.height / 2);
+          const z = parseFloat(document.documentElement.style.zoom) || 1;
+          const dx = (tx - (r.left + r.width / 2)) / z, dy = (ty - (r.top + r.height / 2)) / z;
           el.animate([
             { transform: 'translate(0, 0) scale(1) rotate(0deg)', opacity: 1 },
             { transform: `translate(${dx * 0.35}px, ${dy * 0.35 - 50}px) scale(.62) rotate(-6deg)`, opacity: 1, offset: 0.45 },

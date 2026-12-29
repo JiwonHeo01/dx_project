@@ -18,6 +18,20 @@
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
   <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+KR:wght@500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="css/style.css">
+  <script>
+    // 웹 기본 (2026-12-29): 1600×880 화면을 기준으로 앱 전체를 창 크기에 맞춰 키우고 줄인다.
+    // 창이 1000px보다 좁으면(휴대폰·세로 태블릿) 원래 반응형 화면을 그대로 쓴다.
+    (function () {
+      var W = 1600, H = 880, root = document.documentElement;
+      function fit() {
+        var w = innerWidth, h = innerHeight, z = w >= 1000 ? Math.min(w / W, h / H) : 1;
+        root.style.zoom = z === 1 ? '' : String(z);
+        root.style.setProperty('--appH', (h / z) + 'px');
+      }
+      fit();
+      addEventListener('resize', fit);
+    })();
+  </script>
 </head>
 <body>
   <header class="topbar">

@@ -24,7 +24,7 @@
 * { box-sizing: border-box; }
 body {
   margin: 0;
-  min-height: 100vh;
+  min-height: var(--appH, 100vh);
   /* 노란빛 카페 벽, 덩굴, 벽등, 카운터 그림을 화면 뒤에 고정한다 */
   background: #f8e6aa url('../images/cafe-bg.svg') center bottom / cover no-repeat fixed;
 }
@@ -327,7 +327,7 @@ main:has(.play) { max-width: 1400px; }
 
 /* 모달·토스트 */
 .modal-wrap { position: fixed; inset: 0; background: rgba(59, 42, 29, .45); display: grid; place-items: center; z-index: 50; padding: 16px; }
-.modal { max-width: 620px; width: 100%; max-height: 86vh; overflow: auto; }
+.modal { max-width: 620px; width: 100%; max-height: calc(var(--appH, 100vh) * .86); overflow: auto; }
 .hint-q { font-size: 1.05rem; line-height: 1.7; background: var(--memo); padding: 12px 14px; border-radius: 4px; }
 .verdict { list-style: none; padding: 0; display: flex; flex-direction: column; gap: 6px; }
 .verdict li { display: flex; justify-content: space-between; padding: 8px 12px; border-radius: 8px; background: #fff; border: 1px solid var(--paper-edge); }
@@ -379,13 +379,13 @@ body { touch-action: manipulation; -webkit-tap-highlight-color: transparent; ove
 
 /* ---------- 가로 태블릿: 문제 · 작업대 · 단서를 한 화면에 (스크롤은 칸 안에서만) ---------- */
 @media (orientation: landscape) and (min-width: 900px) {
-  main:has(.play) { max-width: none; height: calc(100dvh - 58px); padding: 10px 14px 12px; overflow: hidden; }
+  main:has(.play) { max-width: none; height: calc(var(--appH, 100dvh) - 58px); padding: 10px 14px 12px; overflow: hidden; }
   .play { height: 100%; display: flex; flex-direction: column; }
   .play-head { margin-bottom: 10px; padding: 6px 16px; flex: none; }
   .play-body { flex: 1; min-height: 0; gap: 12px; align-items: stretch; grid-template-columns: minmax(210px, .72fr) minmax(380px, 1.45fr) minmax(220px, .8fr); grid-template-rows: minmax(0, 1fr); }
   .scene-col, .bench-col, .board-col { grid-row: 1; grid-column: auto; position: static; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
   .scene { padding: 12px; }
-  .scene .drink-svg { width: clamp(100px, 19vh, 170px); }
+  .scene .drink-svg { width: clamp(96px, calc(var(--appH, 100vh) * .16), 150px); }
   .scene-col { gap: 10px; overflow: hidden; }
   .scene-col .scene { flex: none; }
   .scene-col .board { padding: 10px; flex: 1; min-height: 150px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
@@ -396,7 +396,7 @@ body { touch-action: manipulation; -webkit-tap-highlight-color: transparent; ove
   .workbench { height: 100%; display: flex; flex-direction: column; }
   .wb-wall, .wb-counter { flex: none; }
   .wb-wall { padding-top: 22px; }
-  .mix-svg { width: clamp(120px, 24vh, 200px); }
+  .mix-svg { width: clamp(110px, calc(var(--appH, 100vh) * .21), 190px); }
   .wb-scroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
   .wb-shelf { padding: 10px 12px 12px; }
   .tile-row { grid-template-columns: repeat(auto-fill, minmax(70px, 1fr)); }
@@ -851,3 +851,64 @@ body {
 .tile.in-shot span { color: #8a4f22; font-weight: bold; }
 .tile:disabled { opacity: .35; cursor: default; transform: none; }
 .step-name.shot { color: #8a4f22; }
+
+/* ---------- 웹 기본 (2026-12-29): 게임 화면을 스크롤 없이 한 화면에 ----------
+   재료 묶음을 줄마다 하나씩 쌓지 않고 옆으로 이어 붙여(기본 음료+기타 / 청·시럽 / 과일·유제품+토핑) 세 줄에 담는다.
+   단서 카드는 작게 줄여 6장이 한 번에 보이게 한다. */
+@media (orientation: landscape) and (min-width: 900px) {
+  .wb-shelf .pal-body { display: flex; flex-direction: row; flex-wrap: wrap; align-items: flex-start; column-gap: 14px; row-gap: 4px; padding-top: 6px; }
+  .wb-shelf .pal-body > .target-bar { flex: 0 0 100%; order: 0; margin-bottom: 2px; }
+  .wb-shelf .pal-body > .tile-group { flex: none; gap: 2px; }
+  .wb-shelf .pal-body > .tile-group:nth-child(2) { order: 1; }
+  .wb-shelf .pal-body > .tile-group:nth-child(5) { order: 2; }
+  .wb-shelf .pal-body > .tile-group:nth-child(3) { order: 3; }
+  .wb-shelf .pal-body > .tile-group:nth-child(4) { order: 4; }
+  .wb-shelf .pal-body > .tile-group:nth-child(6) { order: 5; }
+  .wb-shelf .tile-row { display: flex; flex-wrap: nowrap; gap: 4px; padding-bottom: 4px; border-bottom-width: 5px; }
+  .wb-shelf .tile { width: 60px; min-height: 0; padding: 4px 1px 3px; }
+  .wb-shelf .tile .ico { width: 30px; height: 30px; }
+  .wb-shelf .tile span { font-size: .72rem; }
+  .wb-shelf .tile.tool { width: 76px; }
+  .wb-shelf .tile.tool .ico { width: 40px; height: 40px; }
+  .wb-shelf .tabs .tab { padding-top: 6px; padding-bottom: 6px; }
+  .wb-wall { padding-top: 14px; }
+  .wb-counter .mix-caption { margin: 0; padding: 6px 10px; }
+  .scene-col .board { min-height: 0; padding: 8px 10px; }
+  .scene-col .board h3 { margin-bottom: 6px; font-size: .95rem; }
+  .scene-col .clue-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+  .scene-col .clue-card { min-height: 0; padding: 6px 8px; gap: 1px; font-size: .8rem; line-height: 1.3; }
+  .request { padding: 8px 12px; }
+  .request p { margin: 2px 0 0; }
+  .taste { margin-top: 4px; }
+}
+
+/* ---------- 웹 기본 (2026-12-29): 첫 화면·모드 고르기를 화면 가운데에 크게 ---------- */
+@media (min-width: 1000px) {
+  main:has(.start), main:has(.home) { min-height: calc(var(--appH, 100vh) - 58px); display: flex; flex-direction: column; justify-content: center; padding-top: 18px; padding-bottom: 40px; }
+  .start .sign { padding: 24px 64px 26px; margin: 0 0 22px; }
+  .start .sign h1 { font-size: 3.4rem; }
+  .start .sign-sub { font-size: 1rem; }
+  .start .lead { max-width: 720px; font-size: 1.15rem; margin-bottom: 30px; }
+  .start .enter { max-width: 560px; padding: 26px 30px; }
+  .start .enter .tab { font-size: 1.05rem; padding: 10px 22px; }
+  .start .enter label { font-size: 1rem; margin: 14px 0; }
+  .start .enter input { padding: 14px 16px; font-size: 1.05rem; }
+  .start .enter .small { font-size: .95rem; }
+  .start .enter .btn { padding: 13px 28px; font-size: 1.05rem; }
+  .start > .small { font-size: .95rem; margin-top: 18px; }
+  .home { max-width: 1240px; width: 100%; }
+  .home .shelf-head { padding: 18px 28px; margin-bottom: 30px; }
+  .home .shelf-head h2 { font-size: 1.7rem; }
+  .home .shelf-head span { font-size: 1.1rem; }
+  .home .mode-cards { gap: 30px; margin-bottom: 26px; }
+  .home .mode-card { width: 470px; padding: 36px 36px 32px; gap: 10px; }
+  .home .mode-card strong { font-size: 1.9rem; }
+  .home .mode-icon { width: 64px; height: 64px; font-size: 2.1rem; border-radius: 18px; }
+  .home .mode-who { font-size: 1.08rem; }
+  .home .mode-desc { font-size: 1.05rem; line-height: 1.7; }
+  .home .week-strip { gap: 12px; margin-bottom: 20px; }
+  .home .week-chip { min-width: 140px; padding: 12px 14px; gap: 4px; font-size: 1.02rem; }
+  .home .week-chip span { font-size: .9rem; }
+  .home .week-chip i { font-size: 1.05rem; }
+  .home > .row { justify-content: center; }
+}
