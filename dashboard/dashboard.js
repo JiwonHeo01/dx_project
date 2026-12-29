@@ -100,18 +100,16 @@
           <div class="brand">한 잔의 단서</div>
           <h1>매니저 대시보드</h1>
           <p>우리 매장 크루들의 메뉴 학습 기록과 도전 결과를 확인합니다.</p>
-          ${Store.live ? `
-            <label class="field"><span>이메일</span><input name="email" type="email" required autocomplete="username"></label>
+          ${Store.live ? '' : '<div class="note">Supabase 설정이 없어 시연 모드로 열렸습니다. 아무 이메일·비밀번호로 예시 기록이 든 매장(DEMO24)을 볼 수 있습니다.</div>'}
+            <label class="field"><span>이메일</span><input name="email" type="email" required autocomplete="username"${Store.live ? '' : ' placeholder="시연용: manager@demo24.test"'}></label>
             <label class="field"><span>비밀번호</span><input name="pw" type="password" required autocomplete="current-password"></label>
             <p class="err" id="err">${esc(msg || '')}</p>
             <button class="btn primary block">로그인</button>
-            <p class="small muted" style="margin:16px 0 0">계정은 게임 운영자가 발급합니다. 이 화면에는 가입 양식이 없습니다.</p>` : `
-            <div class="note">Supabase 설정이 없어 시연 모드로 열렸습니다. 예시 기록이 든 매장(DEMO24)을 볼 수 있습니다.</div>
-            <button class="btn primary block" id="demo" type="button">시연용 계정으로 보기</button>`}
+            <p class="small muted" style="margin:16px 0 0">계정은 게임 운영자가 발급합니다. 이 화면에는 가입 양식이 없습니다.</p>
         </form>
       </div>`;
     const f = document.getElementById('f');
-    if (Store.live) {
+    {
       f.onsubmit = async e => {
         e.preventDefault();
         const fd = new FormData(f);
@@ -121,8 +119,6 @@
         catch (err) { document.getElementById('err').textContent = err.message; btn.disabled = false; }
       };
       f.querySelector('input').focus();
-    } else {
-      document.getElementById('demo').onclick = async () => { S.admin = await Store.adminLogin(); await enter(); };
     }
   }
 

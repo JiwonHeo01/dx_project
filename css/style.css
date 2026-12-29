@@ -896,6 +896,14 @@ body {
   .start .enter .small { font-size: .95rem; }
   .start .enter .btn { padding: 13px 28px; font-size: 1.05rem; }
   .start > .small { font-size: .95rem; margin-top: 18px; }
+  /* 처음 가입하기: 칸 5개를 두 줄씩 나란히 놓아 1600×880 한 화면에 담는다 */
+  .start .enter:has([name=key]) { max-width: 760px; }
+  .start .enter form:has([name=key]) { display: grid; grid-template-columns: 1fr 1fr; column-gap: 20px; }
+  .start .enter form:has([name=key]) > :not(label), .start .enter form:has([name=key]) > label:has([name=nick]) { grid-column: 1 / -1; }
+  .start .enter form:has([name=key]) label { margin: 10px 0; }
+  .start .enter form:has([name=key]) .err:empty { display: none; }
+  .start:has([name=key]) .lead { display: none; }
+  .start:has([name=key]) .sign { margin-bottom: 26px; }
   .home { max-width: 1240px; width: 100%; }
   .home .shelf-head { padding: 18px 28px; margin-bottom: 30px; }
   .home .shelf-head h2 { font-size: 1.7rem; }
